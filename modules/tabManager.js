@@ -206,12 +206,14 @@ export class TabManager {
     if (this.filters.radio) {
       const radioFilter = this.filters.radio;
       const dupes = radioFilter === 'duplicates' ? this.getDuplicateCopyIds() : null;
+      const unused = radioFilter === 'unused' ? this.getUnusedIds() : null;
       filtered = filtered.filter(tab => {
         if (radioFilter === 'audio') return tab.audible || tab.mutedInfo?.muted;
         if (radioFilter === 'pinned') return tab.pinned;
         if (radioFilter === 'grouped') return tab.groupId && tab.groupId !== NO_GROUP;
         if (radioFilter === 'ungrouped') return !tab.groupId || tab.groupId === NO_GROUP;
         if (radioFilter === 'duplicates') return dupes.has(tab.id);
+        if (radioFilter === 'unused') return unused.has(tab.id);
         return true;
       });
     }
@@ -244,6 +246,19 @@ export class TabManager {
       list.forEach(t => { if (t !== keep) copies.add(t.id); });
     }
     return copies;
+  }
+
+  /**
+   * Tabs not opened for the "unused" number of days, from Chrome's own
+   * lastAccessed time (Chrome 121+; older versions show none). The current
+   * tab never counts.
+   * @param {chrome.tabs.Tab[]} [tabs]
+   * @returns {Set<number>}
+   */
+  getUnusedIds(tabs = this.tabs) {
+    const days = Number(this.settings.unusedDays) || 3;
+    const cutoff = Date.now() - days * 86400000;
+    return new Set(tabs.filter(t => !t.active && t.lastAccessed && t.lastAccessed < cutoff).map(t => t.id));
   }
 
   /**
@@ -420,8 +435,9 @@ export class TabManager {
     });
 
     const noResultsText = createElement('span', {
-      textContent: this.filters.radio === 'duplicates' && !this.filters.searchText
-        ? 'No duplicate tabs'
+      textContent: this.filters.searchText ? 'No tabs match the filter'
+        : this.filters.radio === 'duplicates' ? 'No duplicate tabs'
+        : this.filters.radio === 'unused' ? 'No unused tabs'
         : 'No tabs match the filter',
       style: {
         whiteSpace: 'nowrap',

@@ -246,6 +246,73 @@
         </div>
       </div>
 
+      <div class="settings-card" id="offload">
+        <div class="card-header">
+          <div class="card-icon">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="4" width="18" height="5" rx="1.5"/>
+              <path d="M5 9v9.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V9"/>
+              <path d="M10 13h4"/>
+            </svg>
+          </div>
+          <h2 class="card-title">Offload &amp; Journeys</h2>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Unused Tabs</div>
+            <div class="setting-desc" title="Uses the last-used time Chrome already keeps for every tab (Chrome 121+). Nothing is tracked.">The "Unused" filter shows tabs not opened for this long</div>
+          </div>
+          <div class="setting-control">
+            <select id="unusedDays" class="drop-down">
+              <option value="1">1 day</option>
+              <option value="3">3 days</option>
+              <option value="7">7 days</option>
+              <option value="14">14 days</option>
+              <option value="30">30 days</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Record Journeys</div>
+            <div class="setting-desc" title="For each page you open: the page you came from, and whether you followed a link, searched or typed the address. Kept only on this device, never in incognito. Chrome asks to let the extension see your navigations when you turn this on; turning it off gives that access back.">How you reached each page, kept on this device (asks for access)</div>
+          </div>
+          <div class="setting-control">
+            <label class="toggle">
+              <input type="checkbox" id="journeysEnabled">
+              <span class="toggle-track"></span>
+              <span class="toggle-thumb"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Keep Journeys For</div>
+            <div class="setting-desc">Older steps are deleted automatically</div>
+          </div>
+          <div class="setting-control">
+            <select id="journeyRetentionDays" class="drop-down">
+              <option value="7">7 days</option>
+              <option value="30">30 days</option>
+              <option value="90">90 days</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Library</div>
+            <div class="setting-desc">Stashed tabs and recorded journeys, with export</div>
+          </div>
+          <div class="setting-control">
+            <button id="openLibraryBtn" class="btn btn-secondary btn-inline">Open</button>
+          </div>
+        </div>
+      </div>
+
       <div class="settings-card">
         <div class="card-header">
           <div class="card-icon">
@@ -264,6 +331,8 @@
           <div><dt><kbd>Ctrl/⌘</kbd>+<kbd>A</kbd></dt><dd>Select all shown tabs</dd></div>
           <div><dt><kbd>Delete</kbd></dt><dd>Close selected tabs</dd></div>
           <div><dt>Middle-click</dt><dd>Close a tab</dd></div>
+          <div><dt>Drag</dt><dd>Move a tab (or the selected tabs); drop on a group's name to add to it</dd></div>
+          <div><dt><kbd>Ctrl/⌘</kbd>+<kbd>Z</kbd></dt><dd>Reopen the tabs you just closed or stashed</dd></div>
         </dl>
       </div>
 

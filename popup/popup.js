@@ -36,6 +36,7 @@ import {
   $$
 } from '../modules/index.js';
 import { loadSettings, saveSettings } from '../utils/storage.js';
+import { saveStash, deleteStash } from '../utils/library.js';
 import { installErrorLog } from '../utils/errorLog.js';
 
 installErrorLog('popup');
@@ -92,6 +93,8 @@ class TabNavigator {
     const tabsPromise = chrome.tabs.query({ currentWindow: true }).catch(() => null);
     await this.loadSettings();
     if (IS_DOCKED) this.setupDockLayout();
+    const days = Number(this.settings.unusedDays) || DEFAULT_SETTINGS.unusedDays;
+    if (this.elements.unusedLabel) this.elements.unusedLabel.textContent = `Unused ${days}+ day${days === 1 ? '' : 's'}`;
     this.setupTheme();
     this.setupIcons();
     this.setupDimensions();
@@ -138,6 +141,10 @@ class TabNavigator {
       deselectAllBtn: $('#deselectAllBtn'),
       batchFrontBtn: $('#batchFrontBtn'),
       batchGroupBtn: $('#batchGroupBtn'),
+      batchStashBtn: $('#batchStashBtn'),
+      libraryBtn: $('#libraryBtn'),
+      unusedLabel: $('#unusedLabel'),
+      unusedCount: $('#unusedCount'),
       groupMenu: $('#groupMenu'),
       groupNameForm: $('#groupNameForm'),
       groupNameInput: $('#groupNameInput'),
@@ -194,6 +201,8 @@ class TabNavigator {
     setIcon(this.elements.deselectAllBtn, 'DESELECT_ALL');
     setIcon(this.elements.batchFrontBtn, 'MOVE_TO_FRONT');
     setIcon(this.elements.batchGroupBtn, 'GROUP_TABS');
+    setIcon(this.elements.batchStashBtn, 'STASH');
+    setIcon(this.elements.libraryBtn, 'LIBRARY');
     setIcon(this.elements.batchCloseBtn, 'CLOSE_TABS');
     // Same icons as the per-tab dropdown menu; mute/pin switch to unmute/unpin
     // in updateBatchActionIcons() when every selected tab is already muted/pinned
@@ -557,6 +566,8 @@ class TabNavigator {
     });
     this.elements.batchFrontBtn?.addEventListener('click', () => this.batchMoveToFront());
     this.setupGroupMenu();
+    this.elements.batchStashBtn?.addEventListener('click', () => this.batchStashSelected());
+    this.elements.libraryBtn?.addEventListener('click', () => this.openExtensionPage('library/library.html'));
     // Ctrl/Cmd+Z reopens the tabs closed last (outside text fields)
     const onUndoKey = (e) => {
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return;
@@ -576,22 +587,7 @@ class TabNavigator {
     });
 
     // Bug report / feedback form (opens in a tab; the popup is too small for a form)
-    this.elements.bugReportBtn?.addEventListener('click', async () => {
-      const url = chrome.runtime.getURL('feedback/feedback.html');
-      try {
-        // Re-use an open feedback tab (and its draft) instead of opening another
-        const [existing] = await chrome.tabs.query({ url: `${url}*` });
-        if (existing) {
-          await chrome.tabs.update(existing.id, { active: true });
-          await chrome.windows.update(existing.windowId, { focused: true });
-        } else {
-          await chrome.tabs.create({ url });
-        }
-      } catch (err) {
-        console.error('Could not open the feedback page:', err);
-      }
-      window.close();
-    });
+    this.elements.bugReportBtn?.addEventListener('click', () => this.openExtensionPage('feedback/feedback.html'));
 
     this.elements.dockCloseBtn?.addEventListener('click', () => this.closeView());
 
@@ -1349,12 +1345,94 @@ class TabNavigator {
     }
   }
 
-  /** Show how many duplicate copies there are next to that filter */
+  /** Show how many tabs each "find clutter" filter would show */
   updateDuplicateCount() {
-    const el = this.elements.duplicateCount;
-    if (!el) return;
-    const n = this.tabManager.getDuplicateCopyIds().size;
-    el.textContent = n ? String(n) : '';
+    const dup = this.elements.duplicateCount;
+    if (dup) {
+      const n = this.tabManager.getDuplicateCopyIds().size;
+      dup.textContent = n ? String(n) : '';
+    }
+    const unused = this.elements.unusedCount;
+    if (unused) {
+      const n = this.tabManager.getUnusedIds().size;
+      unused.textContent = n ? String(n) : '';
+    }
+  }
+
+  /** Open one of the extension's pages, re-using a tab that already shows it */
+  async openExtensionPage(path) {
+    const url = chrome.runtime.getURL(path);
+    try {
+      const [existing] = await chrome.tabs.query({ url: `${url}*` });
+      if (existing) {
+        await chrome.tabs.update(existing.id, { active: true });
+        await chrome.windows.update(existing.windowId, { focused: true });
+      } else {
+        await chrome.tabs.create({ url });
+      }
+    } catch (err) {
+      console.error(`Could not open ${path}:`, err);
+    }
+    if (!IS_DOCKED) window.close();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Stash: save the selected tabs to the Library and close them
+  // ---------------------------------------------------------------------------
+
+  async batchStashSelected() {
+    const selected = this.getActionableSelection();
+    const toStash = selected.filter(t => !t.pinned);
+    const pinnedSkipped = selected.length - toStash.length;
+    if (toStash.length === 0) {
+      return showMessage(pinnedSkipped ? 'Pinned tabs stay open (unpin them to stash)' : 'No tabs selected', 'error');
+    }
+    const ids = toStash.map(t => t.id);
+    const snapshot = await snapshotTabs(ids).catch(() => []);
+    if (snapshot.length === 0) return showMessage('Could not read the selected tabs', 'error');
+    const fresh = await Promise.all(ids.map(id => chrome.tabs.get(id).catch(() => null)));
+    const lastAccessed = new Map(fresh.filter(Boolean).map(t => [t.id, t.lastAccessed]));
+
+    let stash;
+    try {
+      stash = await saveStash('', snapshot.map(s => ({ ...s, lastAccessed: lastAccessed.get(s.id) })));
+    } catch (err) {
+      console.error('Could not save the stash:', err);
+      return showMessage('Could not save the stash; no tabs were closed', 'error');
+    }
+
+    // Stashing every tab would close the window (and this popup with it)
+    if (ids.length >= this.tabManager.getTabs().length) {
+      await chrome.tabs.create({ windowId: snapshot[0].windowId, active: true }).catch(() => {});
+    }
+    ids.forEach(id => {
+      this._closingTabIds.add(id);
+      this.tabManager.findTabElement(id)?.classList.add('closing');
+    });
+    const { closed, failed } = await removeTabs(ids);
+    closed.forEach(id => {
+      this.tabManager.forgetTab(id);
+      this.selectionManager.deselectTab(id);
+    });
+    setTimeout(() => closed.forEach(id => this._closingTabIds.delete(id)), 1000);
+    failed.forEach(id => this._closingTabIds.delete(id));
+
+    let msg = `${closed.length} tab${closed.length === 1 ? '' : 's'} stashed`;
+    if (pinnedSkipped) msg += ` (${pinnedSkipped} pinned kept)`;
+    if (failed.length) msg += ` · ${failed.length} stayed open`;
+    const closedSet = new Set(closed);
+    const closedSnapshot = snapshot.filter(s => closedSet.has(s.id));
+    this._lastClosed = closedSnapshot;
+    this._lastStashId = stash.id;
+    showMessage(msg, failed.length ? 'error' : 'success', {
+      duration: UNDO.TOAST_MS,
+      action: {
+        label: 'Undo',
+        title: 'Reopen the tabs and drop the stash (Ctrl/Cmd+Z)',
+        onClick: () => this.undoLastClose()
+      }
+    });
+    await this.refreshTabList(false, true);
   }
 
   // ---------------------------------------------------------------------------
@@ -1369,6 +1447,7 @@ class TabNavigator {
   offerUndo(snapshot, text) {
     if (!snapshot.length) return;
     this._lastClosed = snapshot;
+    this._lastStashId = null;
     showMessage(text, 'success', {
       duration: UNDO.TOAST_MS,
       action: {
@@ -1383,6 +1462,11 @@ class TabNavigator {
     const snapshot = this._lastClosed;
     if (!snapshot) return;
     this._lastClosed = null;
+    // Undoing a stash also drops the stash it made
+    if (this._lastStashId) {
+      await deleteStash(this._lastStashId).catch(() => {});
+      this._lastStashId = null;
+    }
     const { restored, failed } = await restoreTabs(snapshot);
     let msg = `${restored} tab${restored === 1 ? '' : 's'} reopened`;
     if (failed) msg += ` · ${failed} could not be reopened`;

@@ -51,6 +51,12 @@
                 <span class="switch-label">Duplicate copies</span>
                 <span class="filter-count" id="duplicateCount"></span>
               </label>
+              <label class="filter-switch" title="Tabs you haven't opened for a while (from Chrome's own last-used time; nothing is tracked). Change the number of days in settings.">
+                <input type="radio" name="filter" data-filter="unused">
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+                <span class="switch-label" id="unusedLabel">Unused 3+ days</span>
+                <span class="filter-count" id="unusedCount"></span>
+              </label>
             </div>
             <div class="filter-footer">
               <span class="filter-menu-hint">Click again to turn off</span>
@@ -59,6 +65,7 @@
           </div>
         </div>
         <button class="header-btn selection-mode-btn" id="selectionModeBtn" title="Select multiple tabs" aria-label="Select multiple tabs" aria-pressed="false"></button>
+        <button class="header-btn library-btn" id="libraryBtn" title="Library: saved tab stashes and journeys" aria-label="Open the Library"></button>
         <button class="header-btn theme-toggle-btn" id="themeToggleBtn" title="Toggle theme" aria-label="Toggle theme"></button>
         <button class="header-btn settings-btn" id="settingsBtn" title="Settings" aria-label="Settings"></button>
       </div>
@@ -84,6 +91,7 @@
       <button class="selection-action-btn" id="deselectAllBtn" title="Deselect all"></button>
       <div class="selection-bar-divider"></div>
       <button class="selection-action-btn" id="batchGroupBtn" title="Group selected tabs" aria-haspopup="true" aria-expanded="false"></button>
+      <button class="selection-action-btn" id="batchStashBtn" title="Save &amp; close: keep the selected tabs as a stash in the Library and free up the browser"></button>
       <button class="selection-action-btn" id="batchFrontBtn" title="Move selected tabs to the front (after pinned tabs)"></button>
       <button class="selection-action-btn" id="batchCloseBtn" title="Close selected tabs"></button>
       <button class="selection-action-btn" id="batchMuteBtn" title="Mute/Unmute selected tabs"></button>

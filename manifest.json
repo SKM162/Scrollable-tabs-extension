@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Scrollable Tabs",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "A horizontal, scrollable strip of all your tabs: search, filter, multi-select and manage them from the toolbar.",
   "minimum_chrome_version": "104",
   "homepage_url": "https://skm162.github.io/Scrollable-tabs-extension/",
@@ -11,6 +11,9 @@
     "tabGroups",
     "favicon",
     "scripting"
+  ],
+  "optional_permissions": [
+    "webNavigation"
   ],
   "optional_host_permissions": [
     "<all_urls>"

@@ -2,7 +2,7 @@
 
 import { loadSettings, saveSettings } from '../utils/storage.js';
 import { installErrorLog } from '../utils/errorLog.js';
-import { DEFAULT_SETTINGS, SCROLL_SPEED, DOCK } from '../modules/constants.js';
+import { DEFAULT_SETTINGS, SCROLL_SPEED, DOCK, JOURNEY_PERMISSIONS } from '../modules/constants.js';
 
 installErrorLog('settings');
 
@@ -36,6 +36,7 @@ class SettingsManager {
     this.syncThemeToggleState();
     this.setupAutoSave();
     this.setupModes();
+    this.setupOffload();
     this.renderShortcuts();
     this.revealFromHash();
   }
@@ -67,7 +68,11 @@ class SettingsManager {
       dockStyle: document.getElementById('dockStyle'),
       commandList: document.getElementById('commandList'),
       changeShortcutsBtn: document.getElementById('changeShortcutsBtn'),
-      modesCard: document.getElementById('modes')
+      modesCard: document.getElementById('modes'),
+      unusedDays: document.getElementById('unusedDays'),
+      journeysEnabled: document.getElementById('journeysEnabled'),
+      journeyRetentionDays: document.getElementById('journeyRetentionDays'),
+      openLibraryBtn: document.getElementById('openLibraryBtn')
     };
   }
 
@@ -94,6 +99,56 @@ class SettingsManager {
     this.elements.dockEnabled.checked = !!this.currentSettings.dockEnabled;
     this.elements.dockPosition.value = this.currentSettings.dockPosition === 'top' ? 'top' : 'bottom';
     this.elements.dockStyle.value = this.currentSettings.dockStyle === 'full' ? 'full' : 'compact';
+    this.elements.unusedDays.value = String(this.currentSettings.unusedDays || DEFAULT_SETTINGS.unusedDays);
+    this.elements.journeyRetentionDays.value = String(this.currentSettings.journeyRetentionDays || DEFAULT_SETTINGS.journeyRetentionDays);
+    this.elements.journeysEnabled.checked = !!this.currentSettings.journeysEnabled;
+    // The setting can be on while the access was removed on chrome://extensions
+    chrome.permissions.contains(JOURNEY_PERMISSIONS).then(has => {
+      if (!has) this.elements.journeysEnabled.checked = false;
+    }, () => {});
+  }
+
+  /** Unused-tab threshold, journeys (opt-in) and the Library */
+  setupOffload() {
+    const saveNumber = (key) => async () => {
+      const value = Number(this.elements[key].value);
+      await saveSettings({ [key]: value });
+      this.currentSettings[key] = value;
+      this.showNotification('Saved');
+    };
+    this.elements.unusedDays.addEventListener('change', saveNumber('unusedDays'));
+    this.elements.journeyRetentionDays.addEventListener('change', saveNumber('journeyRetentionDays'));
+
+    this.elements.journeysEnabled.addEventListener('change', () => {
+      // permissions.request must run straight from the click, before any await
+      if (this.elements.journeysEnabled.checked) {
+        chrome.permissions.request(JOURNEY_PERMISSIONS).then(
+          (granted) => this.setJourneys(granted),
+          () => this.setJourneys(false));
+      } else {
+        this.setJourneys(false);
+      }
+    });
+
+    this.elements.openLibraryBtn.addEventListener('click', () => {
+      chrome.tabs.create({ url: chrome.runtime.getURL('library/library.html') });
+    });
+
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'sync' && changes.journeysEnabled) {
+        this.currentSettings.journeysEnabled = !!changes.journeysEnabled.newValue;
+        this.elements.journeysEnabled.checked = !!changes.journeysEnabled.newValue;
+      }
+    });
+  }
+
+  /** Recording journeys holds the navigation access only while it's on */
+  async setJourneys(enabled) {
+    this.elements.journeysEnabled.checked = enabled;
+    await saveSettings({ journeysEnabled: enabled });
+    this.currentSettings.journeysEnabled = enabled;
+    if (!enabled) await chrome.permissions.remove(JOURNEY_PERMISSIONS).catch(() => {});
+    this.showNotification(enabled ? 'Journeys are recorded from now on' : 'Saved');
   }
 
   /** Surf mode, the docked strip and keyboard shortcuts */
@@ -297,6 +352,7 @@ class SettingsManager {
       try {
         await saveSettings(DEFAULT_SETTINGS);
         await chrome.permissions.remove({ origins: DOCK.ORIGINS }).catch(() => {});
+        await chrome.permissions.remove(JOURNEY_PERMISSIONS).catch(() => {});
         this.currentSettings = { ...DEFAULT_SETTINGS };
         this.populateForm();
         applyTheme(DEFAULT_SETTINGS.theme);

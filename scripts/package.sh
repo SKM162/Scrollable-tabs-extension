@@ -13,7 +13,7 @@ files=(
   LICENSE
   background.js
   content
-  popup settings feedback modules utils
+  popup settings feedback library modules utils
   assets/default-favicon.svg
   assets/icons/icon16.png assets/icons/icon48.png assets/icons/icon128.png
 )

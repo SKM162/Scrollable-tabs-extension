@@ -19,8 +19,18 @@ export const DEFAULT_SETTINGS = {
   dockEnabled: false,
   dockPosition: 'bottom',
   // Docked strip layout: 'compact' (one row, about a tab strip tall) or 'full'
-  dockStyle: 'compact'
+  dockStyle: 'compact',
+  // "Unused" filter: tabs not opened for this many days (Chrome's own lastAccessed)
+  unusedDays: 3,
+  // Library: opening a tab from a stash removes it from the stash (like OneTab)
+  stashRemoveOnOpen: true,
+  // Journeys (opt-in): record how pages were reached, on this device only
+  journeysEnabled: false,
+  journeyRetentionDays: 30
 };
+
+/** Journeys need Chrome's navigation events; asked for only when turned on */
+export const JOURNEY_PERMISSIONS = { permissions: ['webNavigation'] };
 
 /** Docked strip ("keep open") shared values; content/dock.js keeps its own copy */
 export const DOCK = {
@@ -226,6 +236,8 @@ export const ICONS = {
   SELECT_ALL: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="3" y="3" width="18" height="18" rx="2" stroke="#363636" stroke-width="2"/><path d="M9 12l2 2 4-4" stroke="#363636" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   DESELECT_ALL: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="3" y="3" width="18" height="18" rx="2" stroke="#363636" stroke-width="2"/><path d="M15 9l-6 6M9 9l6 6" stroke="#363636" stroke-width="2" stroke-linecap="round"/></svg>',
   BUG: '<svg class="bug-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="6" width="8" height="14" rx="4"/><path d="M19 7l-3 2M5 7l3 2M19 13h-3M5 13h3M19 19l-3-2M5 19l3-2M10 4l1 2M14 4l-1 2"/></svg>',
+  STASH: '<svg class="stash-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V9"/><path d="M10 13h4"/></svg>',
+  LIBRARY: '<svg class="library-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V9"/><path d="M10 13h4"/></svg>',
   GROUP_TABS: '<svg class="group-tabs-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="13" rx="2.5"/><path d="M6 6V4.5h5V6"/><path d="M6.5 12.5h4M13.5 12.5h4"/></svg>',
   SEARCH: '<svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
   CLEAR_SEARCH: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>'

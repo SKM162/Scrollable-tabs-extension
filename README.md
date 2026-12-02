@@ -16,7 +16,12 @@ Made with AI and human touch <3.
 - **Visual indicators** for audio playing and muted tabs
 - **Hover info**: hovering a tab shows its full title and site in place of the current tab's
 - **Search as you type**: start typing anywhere in the popup; Enter opens the first match
-- **Filter tabs** by audio (playing or muted), pinned, grouped, or ungrouped status
+- **Filter tabs** by audio (playing or muted), pinned, grouped, or ungrouped status, plus two clutter finders: **Duplicate copies** (every extra copy of a page, so "select all + close" keeps one of each) and **Unused N+ days** (from Chrome's own last-used time; nothing is tracked)
+- **Drag to reorder**: drag a tab, or one of the selected tabs to move them all, to a new place; dropping between grouped tabs or on a group's name puts it in that group. Pinned tabs stay among pinned tabs; Esc cancels
+- **Group selected tabs**: together under a name, **by site** (mail.google.com + docs.google.com → "google"), or **by topic** with Chrome's built-in on-device model when your Chrome has it (titles and sites only; nothing leaves the device). Or remove them from groups
+- **Save & close (stash)**: put the selected tabs away in the **Library** to free up the browser. Reopen a whole stash (in place or a new window, with its groups) or single tabs, rename, search, copy as Markdown, export / import JSON
+- **Undo close**: closing or stashing tabs from the strip shows *Undo* (also <kbd>Ctrl/Cmd</kbd>+<kbd>Z</kbd>); tabs come back in their place, pinned and in their group
+- **Journeys (opt-in)**: records how you reached each page (followed a link, searched, typed, opened from another tab) and shows it as trails in the Library, with *Copy for AI* / Markdown / JSON export so an assistant can explain what you were exploring. Off by default; asks for Chrome's navigation access only when turned on and gives it back when off; kept only on your device for 7/30/90 days; never in incognito
 - **Multi-select** (Ctrl/Cmd+click, Shift+click for ranges, Ctrl/Cmd+A) with batch close, mute, pin, **move to front** (right after pinned tabs) and move to a new window. Batch actions only touch tabs you can see, and closing many tabs asks for confirmation
 - **Middle-click** a tab to close it, **right-click** it for its menu; collapsed groups stay collapsed while the popup is open
 - **Light / dark / system theme** and adjustable popup width, scroll speed and display options
@@ -85,8 +90,11 @@ Click the extension icon in the Chrome toolbar to open the tab navigator popup. 
 **Phase 5 - in progress**
 - ✅ tab search
 - ✅ multi-select with batch actions (close, mute, pin, move to front, move to new window)
-- tab reordering (move to front done)
-- AI tab organization
+- ✅ tab reordering (drag and drop, move to front)
+- ✅ grouping (together, by site, by topic with on-device AI)
+- ✅ offloading: stashes, unused/duplicate filters, undo close
+- ✅ journeys (opt-in) with AI-ready export
+- next: "How did I get here?" from a tab's menu, auto-suggest stashing idle tabs, per-site journey exclusions
 
 ## Contributions are welcomed!
 

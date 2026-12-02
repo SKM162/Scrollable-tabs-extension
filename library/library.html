@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Library · Scrollable Tabs</title>
+  <link rel="stylesheet" href="library.css">
+</head>
+<body>
+  <div class="page">
+    <header class="page-header">
+      <div class="brand">
+        <img src="../assets/icons/icon48.png" alt="" width="28" height="28">
+        <div>
+          <h1>Library</h1>
+          <p class="subtitle">Tabs you've put away, and how you got to the ones you keep. Stored on this device only.</p>
+        </div>
+      </div>
+      <nav class="view-tabs" role="tablist">
+        <button role="tab" id="tabStashes" data-view="stashes" aria-selected="true">Stashes <span class="count" id="stashCount"></span></button>
+        <button role="tab" id="tabJourneys" data-view="journeys" aria-selected="false">Journeys <span class="count" id="journeyCount"></span></button>
+      </nav>
+    </header>
+
+    <!-- Stashes -->
+    <section class="view" id="viewStashes">
+      <div class="toolbar">
+        <input type="search" id="stashSearch" class="search" placeholder="Search stashed tabs" autocomplete="off" spellcheck="false">
+        <label class="check" title="Like a reading list: a tab you open from a stash leaves the stash">
+          <input type="checkbox" id="removeOnOpen"> Remove tabs from a stash when opened
+        </label>
+        <div class="spacer"></div>
+        <button class="btn" id="exportStashesMd" title="Copy every stash as a Markdown list of links">Copy as Markdown</button>
+        <button class="btn" id="exportStashesJson" title="Download every stash as a file you can import again">Export</button>
+        <label class="btn" title="Add stashes from an exported file">Import<input type="file" id="importStashes" accept="application/json,.json" hidden></label>
+      </div>
+      <div id="stashList" class="list"></div>
+      <div class="empty" id="stashEmpty" hidden>
+        <h2>No stashes yet</h2>
+        <p>Too many tabs open? In the strip, press <b>Select</b>, pick the tabs you're not using right now (the <b>Unused</b> and <b>Duplicate copies</b> filters help), then <b>Save &amp; close</b>. They land here, ready to reopen whenever you want, and your browser gets lighter.</p>
+      </div>
+    </section>
+
+    <!-- Journeys -->
+    <section class="view" id="viewJourneys" hidden>
+      <div class="optin" id="journeyOptIn" hidden>
+        <h2>See how you got to every page</h2>
+        <p>Journeys records, for each page you open, the page you came from and whether you followed a link, searched or typed the address. Your tabs then read as trails of thought you can review, prune, or hand to an AI to explain what you were exploring.</p>
+        <ul>
+          <li>Off until you turn it on. Chrome will ask to let the extension see your navigations.</li>
+          <li>Kept only on this device, for the number of days you choose. Nothing is uploaded.</li>
+          <li>Not recorded in incognito. Turning it off stops recording and gives the access back.</li>
+        </ul>
+        <button class="btn btn-primary" id="journeyEnable">Turn on Journeys</button>
+      </div>
+
+      <div id="journeyOn" hidden>
+        <div class="toolbar">
+          <input type="search" id="journeySearch" class="search" placeholder="Search pages" autocomplete="off" spellcheck="false">
+          <label class="check" title="Only journeys that lead to a tab that is still open">
+            <input type="checkbox" id="openOnly"> Only paths to open tabs
+          </label>
+          <div class="spacer"></div>
+          <button class="btn btn-primary" id="copyForAI" title="Copy the journeys shown, with a short brief, to paste into an AI assistant">Copy for AI</button>
+          <button class="btn" id="exportJourneysMd">Markdown</button>
+          <button class="btn" id="exportJourneysJson">JSON</button>
+          <button class="btn btn-danger" id="clearJourneys" title="Delete every recorded journey">Delete all</button>
+        </div>
+        <p class="hint" id="journeyHint"></p>
+        <div id="journeyList" class="list"></div>
+        <button class="btn more" id="journeyMore" hidden>Show more</button>
+        <div class="empty" id="journeyEmpty" hidden>
+          <h2>Nothing recorded yet</h2>
+          <p>Browse as usual: pages you open from now on show up here, nested under the page they came from.</p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+  <script type="module" src="library.js"></script>
+</body>
+</html>
