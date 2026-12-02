@@ -38,6 +38,23 @@ export const DOCK = {
   MSG_TOKEN: 'scrollable-tabs:dock-token'
 };
 
+/** Drag-and-drop reordering in the strip */
+export const DRAG = {
+  /** Pointer travel before a press on a tab becomes a drag (a click never does) */
+  START_DISTANCE_PX: 6,
+  /** Auto-scroll zone at the strip's left/right edges, and its top speed */
+  EDGE_PX: 40,
+  MAX_SCROLL_STEP_PX: 18,
+  /** How far above/below the strip a drop still counts */
+  OUTSIDE_TOLERANCE_PX: 60
+};
+
+/** Undo after closing tabs from the strip */
+export const UNDO = {
+  /** How long the "Undo" toast stays up (ms); Ctrl/Cmd+Z works while the strip is open */
+  TOAST_MS: 7000
+};
+
 /** Delay before Surf mode checks whether the popup is still open (ms) */
 export const SURF_REOPEN_DELAY_MS = 200;
 
@@ -209,6 +226,7 @@ export const ICONS = {
   SELECT_ALL: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="3" y="3" width="18" height="18" rx="2" stroke="#363636" stroke-width="2"/><path d="M9 12l2 2 4-4" stroke="#363636" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   DESELECT_ALL: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="3" y="3" width="18" height="18" rx="2" stroke="#363636" stroke-width="2"/><path d="M15 9l-6 6M9 9l6 6" stroke="#363636" stroke-width="2" stroke-linecap="round"/></svg>',
   BUG: '<svg class="bug-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="6" width="8" height="14" rx="4"/><path d="M19 7l-3 2M5 7l3 2M19 13h-3M5 13h3M19 19l-3-2M5 19l3-2M10 4l1 2M14 4l-1 2"/></svg>',
+  GROUP_TABS: '<svg class="group-tabs-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="13" rx="2.5"/><path d="M6 6V4.5h5V6"/><path d="M6.5 12.5h4M13.5 12.5h4"/></svg>',
   SEARCH: '<svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
   CLEAR_SEARCH: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>'
 }

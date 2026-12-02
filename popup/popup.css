@@ -451,7 +451,9 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 4px;
+  /* Five filters + footer must fit the 250px popup */
+  padding: 4px 4px;
+  white-space: nowrap;
   cursor: pointer;
   border-radius: 4px;
   font-size: 12px;
@@ -1504,7 +1506,7 @@ body {
   left: auto;
   right: 0;
   top: calc(100% + 6px);
-  min-width: 190px;
+  min-width: 210px;
 }
 
 .filter-menu-title {
@@ -1614,6 +1616,7 @@ button.tab-counter {
 .selection-bar.empty #batchPinBtn,
 .selection-bar.empty #batchWindowBtn,
 .selection-bar.empty #batchFrontBtn,
+.selection-bar.empty #batchGroupBtn,
 .selection-bar.empty #deselectAllBtn {
   opacity: 0.35;
   pointer-events: none;
@@ -1629,6 +1632,9 @@ button.tab-counter {
   bottom: 8px;
   transform: translateX(-50%);
   max-width: calc(100% - 32px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
   padding: 7px 14px;
   border-radius: 6px;
   font-size: 12px;
@@ -1638,10 +1644,36 @@ button.tab-counter {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
   z-index: 3000;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   pointer-events: none;
   animation: toastIn 0.18s ease;
+}
+
+.message-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A toast with a button (Undo) takes clicks */
+.message.has-action {
+  pointer-events: auto;
+  padding-right: 6px;
+}
+
+.message-action {
+  flex-shrink: 0;
+  font: inherit;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 4px;
+  padding: 2px 10px;
+  cursor: pointer;
+}
+
+.message-action:hover {
+  background: rgba(255, 255, 255, 0.28);
 }
 
 .message.success { background: #2e7d32; }
@@ -2145,4 +2177,215 @@ html.compact .no-results {
 
 html.compact .no-results-ghosts {
   display: none !important;
+}
+
+/* ==========================================================================
+   Drag and drop
+   ========================================================================== */
+
+/* Favicons must not start the browser's own image drag */
+.tab-item img {
+  -webkit-user-drag: none;
+}
+
+.tab-item.drag-source {
+  opacity: 0.35;
+}
+
+.tab-item.drag-ghost {
+  position: fixed !important;
+  left: 0;
+  top: 0;
+  margin: 0;
+  z-index: 4000;
+  pointer-events: none;
+  opacity: 0.92;
+  transition: none !important;
+  animation: none !important;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+  will-change: transform;
+}
+
+.drag-count {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--accent-color);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+.drop-indicator {
+  position: fixed;
+  display: none;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent-color);
+  box-shadow: 0 0 0 2px var(--accent-bg);
+  z-index: 3999;
+  pointer-events: none;
+}
+
+html.tab-dragging,
+html.tab-dragging * {
+  cursor: grabbing !important;
+}
+
+html.tab-dragging.drop-none,
+html.tab-dragging.drop-none * {
+  cursor: no-drop !important;
+}
+
+html.tab-dragging .tab-item:hover {
+  transform: none;
+}
+
+.collapsible-section.drop-into {
+  outline: 2px dashed var(--accent-color);
+  outline-offset: -1px;
+}
+
+/* ==========================================================================
+   Filter menu: duplicate count
+   ========================================================================== */
+
+.filter-count {
+  margin-left: auto;
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: 9px;
+  background: var(--group-count-bg);
+  color: var(--text-secondary);
+  font-size: 10px;
+  text-align: center;
+}
+
+.filter-count:empty {
+  display: none;
+}
+
+/* ==========================================================================
+   Group menu (selection toolbar)
+   ========================================================================== */
+
+#batchGroupBtn svg {
+  color: var(--text-primary);
+}
+
+#batchGroupBtn[aria-expanded="true"] {
+  background: var(--accent-bg);
+  border-color: var(--accent-color);
+}
+
+.group-menu {
+  position: fixed;
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+  width: 250px;
+  padding: 8px;
+  background: var(--dropdown-menu-bg);
+  border: 1px solid var(--dropdown-menu-border);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+  z-index: 2500;
+}
+
+.group-menu.visible {
+  display: flex;
+}
+
+.group-name-row {
+  display: flex;
+  gap: 6px;
+  padding: 2px 0 6px;
+}
+
+.group-name-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+
+.group-name-input:focus {
+  border-color: var(--accent-color);
+  box-shadow: 0 0 0 2px var(--accent-bg);
+}
+
+.group-name-submit {
+  flex-shrink: 0;
+  height: 28px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 4px;
+  background: var(--accent-color);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.group-name-submit:hover {
+  filter: brightness(1.08);
+}
+
+.group-menu-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.group-menu-item[hidden] {
+  display: none;
+}
+
+.group-menu-item:hover {
+  background: var(--dropdown-item-hover);
+}
+
+.group-menu-label {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.group-menu-sub {
+  font-size: 10px;
+  color: var(--text-secondary);
+}
+
+.group-menu-item.running .group-menu-label {
+  color: var(--accent-color);
+}
+
+.group-menu-divider {
+  height: 1px;
+  margin: 3px 0;
+  background: var(--divider-color);
 }

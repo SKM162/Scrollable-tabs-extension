@@ -8,3 +8,6 @@ export * from './scrollManager.js';
 export * from './tabManager.js';
 export * from './selectionManager.js';
 export * from './tabApi.js';
+export * from './dragReorder.js';
+export * from './groupActions.js';
+export * from './undoClose.js';

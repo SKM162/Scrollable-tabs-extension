@@ -12,6 +12,15 @@ import {
   ScrollManager,
   DropdownManager,
   SelectionManager,
+  DragReorder,
+  UNDO,
+  groupTogether,
+  groupBySite,
+  ungroupTabs,
+  smartGroup,
+  smartGroupAvailability,
+  snapshotTabs,
+  restoreTabs,
   createDropdownMenu,
   createKeyboardNavigator,
   enableKeyboardNavigation,
@@ -128,6 +137,11 @@ class TabNavigator {
       selectAllBtn: $('#selectAllBtn'),
       deselectAllBtn: $('#deselectAllBtn'),
       batchFrontBtn: $('#batchFrontBtn'),
+      batchGroupBtn: $('#batchGroupBtn'),
+      groupMenu: $('#groupMenu'),
+      groupNameForm: $('#groupNameForm'),
+      groupNameInput: $('#groupNameInput'),
+      duplicateCount: $('#duplicateCount'),
       batchCloseBtn: $('#batchCloseBtn'),
       batchMuteBtn: $('#batchMuteBtn'),
       batchPinBtn: $('#batchPinBtn'),
@@ -179,6 +193,7 @@ class TabNavigator {
     setIcon(this.elements.selectAllBtn, 'SELECT_ALL');
     setIcon(this.elements.deselectAllBtn, 'DESELECT_ALL');
     setIcon(this.elements.batchFrontBtn, 'MOVE_TO_FRONT');
+    setIcon(this.elements.batchGroupBtn, 'GROUP_TABS');
     setIcon(this.elements.batchCloseBtn, 'CLOSE_TABS');
     // Same icons as the per-tab dropdown menu; mute/pin switch to unmute/unpin
     // in updateBatchActionIcons() when every selected tab is already muted/pinned
@@ -258,7 +273,8 @@ class TabNavigator {
   reportDockHeight() {
     if (!IS_DOCKED) return;
     const menuOpen = this.dropdownManager?.isOpen() ||
-      this.elements.filterMenu?.classList.contains('visible');
+      this.elements.filterMenu?.classList.contains('visible') ||
+      this.isGroupMenuOpen();
     const extra = this.isCompact() && menuOpen ? DOCK.OVERLAY_SPACE : 0;
     window.parent.postMessage(
       { type: DOCK.MSG_HEIGHT, height: this.elements.popupContainer.offsetHeight + extra }, '*');
@@ -324,6 +340,7 @@ class TabNavigator {
       onSelectionModeChange: (isActive) => {
         // Per-tab menus are hidden in selection mode; don't leave one open
         if (isActive) this.dropdownManager?.closeAll();
+        else this.closeGroupMenu();
         this.elements.popupContainer.classList.toggle(CLASSES.SELECTION_MODE, isActive);
         this.elements.selectionModeBtn?.classList.toggle(CLASSES.ACTIVE, isActive);
         this.elements.selectionModeBtn?.setAttribute('aria-pressed', String(isActive));
@@ -402,6 +419,40 @@ class TabNavigator {
     });
     this.dropdownManager.setup();
 
+    // Drag a tab (or the selected tabs) to reorder or regroup
+    this.dragReorder = new DragReorder({
+      container: this.elements.tabContainer,
+      getTab: (tabId) => this.tabManager.getTab(tabId),
+      getDraggedTabs: (tabId) => {
+        if (this.selectionManager.isInSelectionMode() && this.selectionManager.isSelected(tabId)) {
+          return this.getActionableSelection();
+        }
+        return [this.tabManager.getTab(tabId)];
+      },
+      canStart: () => !this.dropdownManager.isOpen() && !this.isGroupMenuOpen(),
+      onDrop: async ({ moved, groupTitle }) => {
+        if (moved > 1 || groupTitle !== undefined) {
+          const what = `${moved} tab${moved === 1 ? '' : 's'}`;
+          showMessage(groupTitle !== undefined
+            ? `${what} added to ${groupTitle ? `“${groupTitle}”` : 'the group'}`
+            : `${what} moved`, 'success');
+        }
+        await this.refreshTabList(false, true);
+      },
+      onError: (err) => {
+        console.error('Drag and drop failed:', err);
+        showMessage('Could not move the tab there', 'error');
+        this.refreshTabList(false, true);
+      },
+      onDragEnd: () => {
+        if (this._refreshDeferred && !this.dropdownManager.isOpen()) {
+          this._refreshDeferred = false;
+          this.refreshTabList();
+        }
+      }
+    });
+    this.dragReorder.setup();
+
     // Keyboard. Always installed: only arrow/Home/End/Enter tab switching
     // depends on the "Keyboard Navigation" setting.
     this.keyboardHandler = createKeyboardNavigator({
@@ -437,6 +488,10 @@ class TabNavigator {
         }
         if (this.elements.filterMenu?.classList.contains('visible')) {
           this.closeFilterMenu();
+          return true;
+        }
+        if (this.isGroupMenuOpen()) {
+          this.closeGroupMenu();
           return true;
         }
         if (this.tabManager.hasActiveFilters()) {
@@ -501,6 +556,17 @@ class TabNavigator {
       this.batchCloseSelected();
     });
     this.elements.batchFrontBtn?.addEventListener('click', () => this.batchMoveToFront());
+    this.setupGroupMenu();
+    // Ctrl/Cmd+Z reopens the tabs closed last (outside text fields)
+    const onUndoKey = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return;
+      if (e.target instanceof HTMLElement && e.target.closest('input, textarea, [contenteditable]')) return;
+      if (!this._lastClosed) return;
+      e.preventDefault();
+      this.undoLastClose();
+    };
+    document.addEventListener('keydown', onUndoKey);
+    this.cleanupFns.push(() => document.removeEventListener('keydown', onUndoKey));
     this.elements.batchMuteBtn?.addEventListener('click', () => this.batchMuteSelected());
     this.elements.batchPinBtn?.addEventListener('click', () => this.batchPinSelected());
     this.elements.batchWindowBtn?.addEventListener('click', () => this.batchMoveToWindow());
@@ -541,7 +607,11 @@ class TabNavigator {
       if (!menu) return;
       const open = menu.classList.toggle('visible');
       this.elements.filterBtn.setAttribute('aria-expanded', String(open));
-      if (open) this.dropdownManager.closeAll();
+      if (open) {
+        this.dropdownManager.closeAll();
+        this.closeGroupMenu();
+        this.updateDuplicateCount();
+      }
       this.reportDockHeight();
     });
 
@@ -797,10 +867,12 @@ class TabNavigator {
     // prerender) always gets a NEW id, so none of these can be its replacement.
     const knownIds = new Set(this.tabManager.getTabs().map(t => t.id));
     this._closingTabIds.add(tab.id);
+    const snapshotPromise = snapshotTabs([tab.id]).catch(() => []);
     this.selectionManager.deselectTab(tab.id);
     this._removeTabElement(tab.id);
 
     let closed = false;
+    const snapshot = await snapshotPromise;
     try {
       await withTabEditRetry(() => chrome.tabs.remove(tab.id));
       closed = true;
@@ -828,6 +900,9 @@ class TabNavigator {
       this.tabManager.forgetTab(tab.id);
       this.updateTabCounter();
       this.updateFilterResults();
+      // (a replacement tab found above has the same URL and place, so the
+      // snapshot still brings back the right page)
+      this.offerUndo(snapshot, `Closed “${snapshot[0]?.title || 'tab'}”`);
       // Keep the ids briefly so late onRemoved events are recognised as ours
       setTimeout(() => this._closingTabIds.delete(tab.id), 1000);
     } else {
@@ -839,7 +914,7 @@ class TabNavigator {
 
   async refreshTabList(forceCenter = false, force = false, { skipFetch = false } = {}) {
     // Don't rebuild the DOM under an open dropdown; refresh once it closes
-    if (!force && this.dropdownManager?.isOpen()) {
+    if (!force && (this.dropdownManager?.isOpen() || this.dragReorder?.isDragging())) {
       this._refreshDeferred = true;
       return;
     }
@@ -995,6 +1070,7 @@ class TabNavigator {
     }
     // Make an active toggle filter visible without opening the menu
     this.elements.filterBtn?.classList.toggle('has-filter', !!this.tabManager.filters.radio);
+    if (this.elements.filterMenu?.classList.contains('visible')) this.updateDuplicateCount();
     this.updateClearFiltersButton();
   }
 
@@ -1147,6 +1223,7 @@ class TabNavigator {
       this.tabManager.findTabElement(id)?.classList.add('closing');
     });
 
+    const snapshot = await snapshotTabs(ids).catch(() => []);
     const { closed, failed } = await removeTabs(ids);
 
     closed.forEach(id => {
@@ -1159,7 +1236,13 @@ class TabNavigator {
     let msg = `${closed.length} tab${closed.length === 1 ? '' : 's'} closed`;
     if (pinnedSkipped) msg += ` (${pinnedSkipped} pinned skipped)`;
     if (failed.length) msg += ` · ${failed.length} could not be closed`;
-    showMessage(msg, failed.length ? 'error' : 'success');
+    const closedSet = new Set(closed);
+    const closedSnapshot = snapshot.filter(s => closedSet.has(s.id));
+    if (closedSnapshot.length && !failed.length) {
+      this.offerUndo(closedSnapshot, msg);
+    } else {
+      showMessage(msg, failed.length ? 'error' : 'success');
+    }
 
     // Reconcile with the real tab list (also brings back any tab that failed)
     await this.refreshTabList(false, true);
@@ -1266,7 +1349,234 @@ class TabNavigator {
     }
   }
 
+  /** Show how many duplicate copies there are next to that filter */
+  updateDuplicateCount() {
+    const el = this.elements.duplicateCount;
+    if (!el) return;
+    const n = this.tabManager.getDuplicateCopyIds().size;
+    el.textContent = n ? String(n) : '';
+  }
+
+  // ---------------------------------------------------------------------------
+  // Undo close
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Remember tabs that were just closed and offer to reopen them.
+   * @param {Object[]} snapshot - From snapshotTabs, for the tabs that closed
+   * @param {string} text
+   */
+  offerUndo(snapshot, text) {
+    if (!snapshot.length) return;
+    this._lastClosed = snapshot;
+    showMessage(text, 'success', {
+      duration: UNDO.TOAST_MS,
+      action: {
+        label: 'Undo',
+        title: 'Reopen (Ctrl/Cmd+Z)',
+        onClick: () => this.undoLastClose()
+      }
+    });
+  }
+
+  async undoLastClose() {
+    const snapshot = this._lastClosed;
+    if (!snapshot) return;
+    this._lastClosed = null;
+    const { restored, failed } = await restoreTabs(snapshot);
+    let msg = `${restored} tab${restored === 1 ? '' : 's'} reopened`;
+    if (failed) msg += ` · ${failed} could not be reopened`;
+    showMessage(msg, failed ? 'error' : 'success');
+    await this.refreshTabList(false, true);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Group menu (selection toolbar)
+  // ---------------------------------------------------------------------------
+
+  isGroupMenuOpen() {
+    return !!this.elements.groupMenu?.classList.contains('visible');
+  }
+
+  setupGroupMenu() {
+    const { batchGroupBtn, groupMenu, groupNameForm, groupNameInput } = this.elements;
+    if (!batchGroupBtn || !groupMenu) return;
+
+    batchGroupBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this.isGroupMenuOpen()) this.closeGroupMenu();
+      else this.openGroupMenu();
+    });
+    groupMenu.addEventListener('click', (e) => e.stopPropagation());
+    document.addEventListener('click', () => this.closeGroupMenu());
+
+    groupNameForm?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      this.runGroupAction('together', groupNameInput?.value || '');
+    });
+    groupMenu.querySelectorAll('[data-group-action]').forEach(btn => {
+      btn.addEventListener('click', () => this.runGroupAction(btn.dataset.groupAction));
+    });
+
+    const reposition = () => this.positionGroupMenu();
+    window.addEventListener('resize', reposition);
+    this.cleanupFns.push(() => window.removeEventListener('resize', reposition));
+  }
+
+  async openGroupMenu() {
+    const menu = this.elements.groupMenu;
+    if (this.getActionableSelection().length === 0) {
+      showMessage('Select some tabs first', 'error');
+      return;
+    }
+    this.dropdownManager.closeAll();
+    this.closeFilterMenu();
+    if (this.elements.groupNameInput) this.elements.groupNameInput.value = '';
+    menu.classList.add('visible');
+    this.elements.batchGroupBtn.setAttribute('aria-expanded', 'true');
+    this.updateSmartGroupItem();
+    this.reportDockHeight();
+    this.positionGroupMenu();
+    // The frame may need a moment to grow (docked strip) before it fits
+    requestAnimationFrame(() => this.positionGroupMenu());
+    this.elements.groupNameInput?.focus();
+  }
+
+  closeGroupMenu() {
+    const menu = this.elements.groupMenu;
+    if (!menu?.classList.contains('visible')) return;
+    // A running smart grouping keeps going; it reports when it's done
+    menu.classList.remove('visible');
+    this.elements.batchGroupBtn?.setAttribute('aria-expanded', 'false');
+    this.reportDockHeight();
+  }
+
+  /** Above the Group button, or below it when the docked strip sits at the top */
+  positionGroupMenu() {
+    const menu = this.elements.groupMenu;
+    const btn = this.elements.batchGroupBtn;
+    if (!this.isGroupMenuOpen() || !btn) return;
+    const r = btn.getBoundingClientRect();
+    const w = menu.offsetWidth;
+    const h = menu.offsetHeight;
+    const left = Math.max(4, Math.min(r.left + r.width / 2 - w / 2, window.innerWidth - w - 4));
+    const fitsAbove = r.top - h - 6 >= 0;
+    const fitsBelow = r.bottom + 6 + h <= window.innerHeight;
+    let top;
+    if (IS_DOCKED && document.documentElement.dataset.dockPos === 'top') top = r.bottom + 6;
+    else if (fitsAbove) top = r.top - h - 6;
+    else if (fitsBelow) top = r.bottom + 6;
+    else top = Math.max(4, window.innerHeight - h - 4);
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+  }
+
+  /** Show "By topic" only when Chrome's on-device model can be used */
+  async updateSmartGroupItem() {
+    const item = this.elements.groupMenu?.querySelector('[data-group-action="smart"]');
+    if (!item) return;
+    if (this._smartAbort) return; // running: keep its "Stop" state
+    const availability = await smartGroupAvailability();
+    item.hidden = availability === 'unavailable';
+    const sub = $('#smartGroupSub');
+    if (sub) {
+      sub.textContent = availability === 'available'
+        ? 'On-device AI · nothing leaves your computer'
+        : 'On-device AI · Chrome downloads the model first';
+    }
+    this.positionGroupMenu();
+  }
+
+  /**
+   * @param {'together'|'site'|'smart'|'ungroup'} action
+   * @param {string} [name] - For 'together'
+   */
+  async runGroupAction(action, name = '') {
+    // Clicking "By topic" again while it runs stops it
+    if (action === 'smart' && this._smartAbort) {
+      this._smartAbort.abort();
+      return;
+    }
+    const tabs = this.getActionableSelection();
+    if (tabs.length === 0) {
+      this.closeGroupMenu();
+      return showMessage('No tabs selected', 'error');
+    }
+    const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    const pinnedNote = (r) => (r.pinnedSkipped ? ` · ${r.pinnedSkipped} pinned skipped` : '');
+
+    try {
+      if (action === 'together') {
+        this.closeGroupMenu();
+        const r = await groupTogether(tabs, name);
+        if (!r.tabs) return showMessage('Pinned tabs can\'t be grouped', 'error');
+        showMessage(`${plural(r.tabs, 'tab')} grouped${name.trim() ? ` as “${name.trim()}”` : ''}${pinnedNote(r)}`, 'success');
+      } else if (action === 'site') {
+        this.closeGroupMenu();
+        const r = await groupBySite(tabs);
+        if (!r.groups) {
+          return showMessage(`No site has two or more of the selected tabs${pinnedNote(r)}`, 'error');
+        }
+        showMessage(`${plural(r.tabs, 'tab')} in ${plural(r.groups, 'site group')}` +
+          (r.leftAlone ? ` · ${r.leftAlone} left as is` : '') + pinnedNote(r), 'success');
+      } else if (action === 'ungroup') {
+        this.closeGroupMenu();
+        const n = await ungroupTabs(tabs);
+        showMessage(n ? `${plural(n, 'tab')} removed from groups` : 'None of the selected tabs are in a group',
+          n ? 'success' : 'error');
+      } else if (action === 'smart') {
+        await this.runSmartGroup(tabs);
+        return;
+      }
+    } catch (err) {
+      console.error(`Group action "${action}" failed:`, err);
+      showMessage('Could not group the tabs', 'error');
+    }
+    await this.refreshTabList(false, true);
+  }
+
+  async runSmartGroup(tabs) {
+    const label = $('#smartGroupLabel');
+    const sub = $('#smartGroupSub');
+    const item = this.elements.groupMenu?.querySelector('[data-group-action="smart"]');
+    const abort = new AbortController();
+    this._smartAbort = abort;
+    item?.classList.add('running');
+    if (label) label.textContent = 'Sorting by topic…';
+    if (sub) sub.textContent = 'Click to stop';
+    const onProgress = (fraction) => {
+      if (sub && fraction < 1) sub.textContent = `Downloading the model… ${Math.round(fraction * 100)}% · click to stop`;
+      else if (sub) sub.textContent = 'Click to stop';
+    };
+    try {
+      const r = await smartGroup(tabs, { signal: abort.signal, onProgress });
+      if (abort.signal.aborted) return;
+      this.closeGroupMenu();
+      if (!r.groups) {
+        showMessage('The model found no topics shared by two or more tabs', 'error');
+      } else {
+        showMessage(`${r.tabs} tabs sorted into ${r.groups} group${r.groups === 1 ? '' : 's'}` +
+          (r.leftAlone ? ` · ${r.leftAlone} left as is` : ''), 'success');
+      }
+    } catch (err) {
+      if (err?.name === 'AbortError' || abort.signal.aborted) {
+        showMessage('Stopped', 'info');
+      } else {
+        console.error('Smart grouping failed:', err);
+        showMessage(err?.message?.startsWith('Smart grouping') ? err.message : 'On-device AI could not group these tabs', 'error');
+      }
+    } finally {
+      this._smartAbort = null;
+      item?.classList.remove('running');
+      if (label) label.textContent = 'By topic';
+      this.updateSmartGroupItem();
+      await this.refreshTabList(false, true);
+    }
+  }
+
   destroy() {
+    this._smartAbort?.abort();
+    this.dragReorder?.cleanup();
     this.scrollManager?.cleanup();
     this.dropdownManager?.cleanup();
     this.cleanupFns.forEach(fn => fn());

@@ -45,6 +45,12 @@
                 <span class="switch-track"><span class="switch-thumb"></span></span>
                 <span class="switch-label">Not in a group</span>
               </label>
+              <label class="filter-switch" title="Pages open in more than one tab. One copy of each (the current tab, a pinned one, or the first) isn't shown, so selecting all and closing keeps every page open once.">
+                <input type="radio" name="filter" data-filter="duplicates">
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+                <span class="switch-label">Duplicate copies</span>
+                <span class="filter-count" id="duplicateCount"></span>
+              </label>
             </div>
             <div class="filter-footer">
               <span class="filter-menu-hint">Click again to turn off</span>
@@ -77,11 +83,35 @@
       <button class="selection-action-btn" id="selectAllBtn" title="Select all tabs"></button>
       <button class="selection-action-btn" id="deselectAllBtn" title="Deselect all"></button>
       <div class="selection-bar-divider"></div>
+      <button class="selection-action-btn" id="batchGroupBtn" title="Group selected tabs" aria-haspopup="true" aria-expanded="false"></button>
       <button class="selection-action-btn" id="batchFrontBtn" title="Move selected tabs to the front (after pinned tabs)"></button>
       <button class="selection-action-btn" id="batchCloseBtn" title="Close selected tabs"></button>
       <button class="selection-action-btn" id="batchMuteBtn" title="Mute/Unmute selected tabs"></button>
       <button class="selection-action-btn" id="batchPinBtn" title="Pin/Unpin selected tabs"></button>
       <button class="selection-action-btn" id="batchWindowBtn" title="Move selected to new window"></button>
+    </div>
+    <!-- Opened from the Group button in the selection toolbar; positioned by popup.js -->
+    <div class="group-menu" id="groupMenu" role="menu" aria-label="Group selected tabs">
+      <div class="filter-menu-title">Group selected tabs</div>
+      <form class="group-name-row" id="groupNameForm">
+        <input type="text" id="groupNameInput" class="group-name-input" maxlength="40"
+               placeholder="Name (optional)" autocomplete="off" spellcheck="false"
+               aria-label="Name for the new group">
+        <button type="submit" class="group-name-submit" id="groupTogetherBtn">Group</button>
+      </form>
+      <button class="group-menu-item" data-group-action="site" role="menuitem"
+              title="One group per site that has two or more of the selected tabs (mail.google.com and docs.google.com both go in “google”)">
+        <span class="group-menu-label">By site</span>
+      </button>
+      <button class="group-menu-item" data-group-action="smart" role="menuitem" hidden
+              title="Chrome's built-in model sorts the tabs by topic. It runs on this device: titles and sites never leave it.">
+        <span class="group-menu-label" id="smartGroupLabel">By topic</span>
+        <span class="group-menu-sub" id="smartGroupSub">On-device AI · nothing leaves your computer</span>
+      </button>
+      <div class="group-menu-divider"></div>
+      <button class="group-menu-item" data-group-action="ungroup" role="menuitem">
+        <span class="group-menu-label">Remove from groups</span>
+      </button>
     </div>
     <div class="info-bar">
       <!-- Current and hovered tab share one slot: the hovered tab is shown while

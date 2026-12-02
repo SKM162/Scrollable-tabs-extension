@@ -205,16 +205,53 @@ export class TabManager {
 
     if (this.filters.radio) {
       const radioFilter = this.filters.radio;
+      const dupes = radioFilter === 'duplicates' ? this.getDuplicateCopyIds() : null;
       filtered = filtered.filter(tab => {
         if (radioFilter === 'audio') return tab.audible || tab.mutedInfo?.muted;
         if (radioFilter === 'pinned') return tab.pinned;
         if (radioFilter === 'grouped') return tab.groupId && tab.groupId !== NO_GROUP;
         if (radioFilter === 'ungrouped') return !tab.groupId || tab.groupId === NO_GROUP;
+        if (radioFilter === 'duplicates') return dupes.has(tab.id);
         return true;
       });
     }
 
     return filtered;
+  }
+
+  /**
+   * Tabs showing a page that is also open in another tab of the window, minus
+   * one copy of each page: the one you're on, else a pinned one, else the
+   * first. So "select all + close" under this filter keeps every page open once.
+   * Pages count as the same when their URLs match apart from the #fragment.
+   * @param {chrome.tabs.Tab[]} [tabs]
+   * @returns {Set<number>}
+   */
+  getDuplicateCopyIds(tabs = this.tabs) {
+    const byPage = new Map();
+    for (const tab of tabs) {
+      const url = tab.url || tab.pendingUrl;
+      if (!url) continue;
+      const key = url.split('#')[0];
+      if (!byPage.has(key)) byPage.set(key, []);
+      byPage.get(key).push(tab);
+    }
+    const copies = new Set();
+    for (const list of byPage.values()) {
+      if (list.length < 2) continue;
+      const keep = list.find(t => t.active) || list.find(t => t.pinned) ||
+        list.reduce((a, b) => (b.index < a.index ? b : a));
+      list.forEach(t => { if (t !== keep) copies.add(t.id); });
+    }
+    return copies;
+  }
+
+  /**
+   * @param {number} tabId
+   * @returns {chrome.tabs.Tab|undefined}
+   */
+  getTab(tabId) {
+    return this.tabs.find(t => t.id === tabId);
   }
 
   /**
@@ -383,7 +420,9 @@ export class TabManager {
     });
 
     const noResultsText = createElement('span', {
-      textContent: 'No tabs match the filter',
+      textContent: this.filters.radio === 'duplicates' && !this.filters.searchText
+        ? 'No duplicate tabs'
+        : 'No tabs match the filter',
       style: {
         whiteSpace: 'nowrap',
         color: 'var(--text-primary)',

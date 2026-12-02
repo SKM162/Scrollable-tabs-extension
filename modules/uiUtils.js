@@ -89,23 +89,46 @@ export function createElement(tag, options = {}) {
  * buttons, and referenced slideIn/slideOut animations that were never defined.
  * @param {string} text - Message text
  * @param {'success'|'error'|'info'} [type='info'] - Message type
+ * @param {Object} [options]
+ * @param {{label: string, title?: string, onClick: Function}} [options.action] -
+ *   A button in the toast (e.g. Undo); the toast then takes clicks
+ * @param {number} [options.duration] - How long it stays (ms)
+ * @returns {{dismiss: Function}}
  */
 let messageTimer = null;
-export function showMessage(text, type = 'info') {
+export function showMessage(text, type = 'info', { action, duration = MESSAGE_DURATION } = {}) {
   document.querySelector(`.${CLASSES.MESSAGE}`)?.remove();
   clearTimeout(messageTimer);
 
   const message = createElement('div', {
-    className: `${CLASSES.MESSAGE} ${type}`,
-    textContent: text,
+    className: `${CLASSES.MESSAGE} ${type}${action ? ' has-action' : ''}`,
     attributes: { role: type === CLASSES.ERROR ? 'alert' : 'status' }
   });
+  message.appendChild(createElement('span', { className: 'message-text', textContent: text }));
   document.body.appendChild(message);
 
-  messageTimer = setTimeout(() => {
+  const dismiss = () => {
+    clearTimeout(messageTimer);
+    if (!message.isConnected) return;
     message.classList.add('leaving');
     setTimeout(() => message.remove(), 200);
-  }, MESSAGE_DURATION);
+  };
+  if (action) {
+    const btn = createElement('button', {
+      className: 'message-action',
+      textContent: action.label,
+      attributes: action.title ? { title: action.title } : {}
+    });
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      dismiss();
+      action.onClick();
+    });
+    message.appendChild(btn);
+  }
+
+  messageTimer = setTimeout(dismiss, duration);
+  return { dismiss };
 }
 
 /**
