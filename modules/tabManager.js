@@ -20,6 +20,9 @@ const NO_GROUP = chrome.tabGroups?.TAB_GROUP_ID_NONE ?? -1;
 
 /** Collapse button glyphs: the strip is horizontal, so sections fold to the left */
 const GLYPH_EXPANDED = '◀';
+
+/** Compact (one-row) layout of the docked strip; set on <html> by the popup */
+const isCompact = () => document.documentElement.classList.contains('compact');
 const GLYPH_COLLAPSED = '▶';
 /** chrome.storage.session key for collapsed tab groups (survives popup re-opens, not restarts) */
 const COLLAPSED_KEY = 'collapsedSections';
@@ -295,6 +298,7 @@ export class TabManager {
     });
 
     const ghostRow = createElement('div', {
+      className: 'no-results-ghosts',
       style: {
         display: 'flex',
         gap: `${boxGap}px`,
@@ -643,6 +647,12 @@ export class TabManager {
       div.classList.add(CLASSES.SELECTED_TAB);
     }
 
+    // Compact layout shows icons only: the full title and site go in a tooltip
+    if (isCompact()) {
+      const host = getHostname(tab.url || tab.pendingUrl);
+      div.title = `${tab.title || 'New Tab'}${host ? `\n${host}` : ''}`;
+    }
+
     // Favicon
     const favicon = this._createFavicon(tab);
     div.appendChild(favicon);
@@ -686,6 +696,14 @@ export class TabManager {
 
     div.addEventListener('click', (e) => {
       this.onTabClick(tab.id, e);
+    });
+
+    // Right-click opens the tab's menu (the only way in when its button is
+    // hidden, e.g. in the compact layout). Selection mode has no per-tab menu.
+    div.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (div.closest(`.${CLASSES.SELECTION_MODE}`)) return;
+      this.onDropdownAction('toggle', tab, div);
     });
 
     // Middle-click closes the tab, like in Chrome's own tab strip. (mousedown is
@@ -796,14 +814,15 @@ export class TabManager {
    * Get tab counter text
    * @returns {string}
    */
-  getTabCounterText() {
-    const activeIndex = this.tabs.findIndex(t => t.active);
-    const total = this.tabs.length;
+  getTabCounterText(tabs = this.tabs) {
+    const activeIndex = tabs.findIndex(t => t.active);
+    const total = tabs.length;
+    const compact = isCompact();
 
     if (this.settings.showIndices && activeIndex >= 0) {
-      return `On tab ${activeIndex + 1} of ${total}`;
+      return compact ? `${activeIndex + 1}/${total}` : `On tab ${activeIndex + 1} of ${total}`;
     }
-    return `${total} tabs`;
+    return compact ? `${total}` : `${total} tabs`;
   }
 
   /**

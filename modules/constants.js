@@ -17,7 +17,9 @@ export const DEFAULT_SETTINGS = {
   surfMode: false,
   // Dock: keep the strip open inside pages (needs the optional all-sites access)
   dockEnabled: false,
-  dockPosition: 'bottom'
+  dockPosition: 'bottom',
+  // Docked strip layout: 'compact' (one row, about a tab strip tall) or 'full'
+  dockStyle: 'compact'
 };
 
 /** Docked strip ("keep open") shared values; content/dock.js keeps its own copy */
@@ -30,6 +32,8 @@ export const DOCK = {
   /** iframe -> page messages */
   MSG_CLOSE: 'scrollable-tabs:dock-close',
   MSG_HEIGHT: 'scrollable-tabs:dock-height',
+  /** Extra height the compact dock borrows from the page while a menu is open */
+  OVERLAY_SPACE: 240,
   /** content script -> service worker */
   MSG_TOKEN: 'scrollable-tabs:dock-token'
 };

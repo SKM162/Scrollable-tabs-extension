@@ -94,6 +94,8 @@ Certify all three statements (not sold to third parties; not used for unrelated 
 • Keyboard shortcut to open the strip (Alt+Shift+S, changeable in Chrome)
 • Surf Mode: the strip opens by itself whenever you switch tabs
 • Keep Strip Open: dock the strip on pages so it stays open while you browse (Alt+Shift+D)
+• Compact docked strip: one slim row, about as tall as Chrome's tab strip
+• Right-click a tab for its menu
 ```
 
 ## What's new in 0.5.0

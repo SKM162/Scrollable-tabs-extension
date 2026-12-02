@@ -82,6 +82,7 @@ class TabNavigator {
     // Start the tab query while settings load instead of one after the other
     const tabsPromise = chrome.tabs.query({ currentWindow: true }).catch(() => null);
     await this.loadSettings();
+    if (IS_DOCKED) this.setupDockLayout();
     this.setupTheme();
     this.setupIcons();
     this.setupDimensions();
@@ -210,15 +211,86 @@ class TabNavigator {
     saveSettings({ theme: newTheme });
   }
 
+  /**
+   * Docked strip: layout (compact one-row or full) and position follow the
+   * settings live, so changing them doesn't need a page reload.
+   */
+  setupDockLayout() {
+    const root = document.documentElement;
+    const apply = () => {
+      root.classList.toggle('compact', this.settings.dockStyle !== 'full');
+      root.classList.toggle('show-active-title', !!this.settings.showTitles);
+      root.dataset.dockPos = this.settings.dockPosition === 'top' ? 'top' : 'bottom';
+    };
+    apply();
+    const onChange = (changes, area) => {
+      if (area !== 'sync' || !(changes.dockStyle || changes.dockPosition)) return;
+      for (const key of ['dockStyle', 'dockPosition']) {
+        if (changes[key]) this.settings[key] = changes[key].newValue;
+      }
+      const wasCompact = root.classList.contains('compact');
+      apply();
+      this.setupDimensions();
+      // Tab tooltips and the counter format depend on the layout
+      if (wasCompact !== root.classList.contains('compact')) this.refreshTabList(false, false);
+      this.reportDockHeight();
+    };
+    chrome.storage.onChanged.addListener(onChange);
+    this.cleanupFns.push(() => chrome.storage.onChanged.removeListener(onChange));
+
+    // Compact menus are pinned to the viewport; keep them next to their tab
+    // when the dock grows to make room for them, or the strip scrolls
+    const reposition = () => this.positionCompactMenu();
+    window.addEventListener('resize', reposition);
+    this.elements.tabContainer.addEventListener('scroll', reposition, { passive: true });
+    this.cleanupFns.push(() => window.removeEventListener('resize', reposition));
+  }
+
+  isCompact() {
+    return IS_DOCKED && document.documentElement.classList.contains('compact');
+  }
+
+  /**
+   * Tell the page how tall the docked strip is. While a menu is open the
+   * compact strip borrows extra room from the page for it (the frame is
+   * transparent there and a click on it just closes the menu).
+   */
+  reportDockHeight() {
+    if (!IS_DOCKED) return;
+    const menuOpen = this.dropdownManager?.isOpen() ||
+      this.elements.filterMenu?.classList.contains('visible');
+    const extra = this.isCompact() && menuOpen ? DOCK.OVERLAY_SPACE : 0;
+    window.parent.postMessage(
+      { type: DOCK.MSG_HEIGHT, height: this.elements.popupContainer.offsetHeight + extra }, '*');
+  }
+
+  /** Compact layout: place the open tab menu above (or below) its tab */
+  positionCompactMenu() {
+    if (!this.isCompact()) return;
+    const menu = document.querySelector(`.${CLASSES.TAB_DROPDOWN_MENU}.${CLASSES.VISIBLE}`);
+    const tabElement = menu?.closest(`.${CLASSES.TAB_ITEM}`);
+    if (!menu || !tabElement) return;
+    const rect = tabElement.getBoundingClientRect();
+    const width = menu.offsetWidth;
+    const height = menu.offsetHeight;
+    const left = Math.min(Math.max(4, rect.left + rect.width / 2 - width / 2), window.innerWidth - width - 4);
+    const above = document.documentElement.dataset.dockPos !== 'top';
+    menu.style.left = `${Math.max(4, left)}px`;
+    menu.style.right = 'auto';
+    menu.style.top = `${above ? rect.top - height - 6 : rect.bottom + 6}px`;
+  }
+
   setupDimensions() {
     if (IS_DOCKED) {
       // The dock spans the page; tell it how tall the strip is
-      this.elements.popupContainer.style.height = `${POPUP_DIMENSIONS.DEFAULT_HEIGHT}px`;
-      const report = () => window.parent.postMessage(
-        { type: DOCK.MSG_HEIGHT, height: this.elements.popupContainer.offsetHeight }, '*');
-      const observer = new ResizeObserver(report);
-      observer.observe(this.elements.popupContainer);
-      this.cleanupFns.push(() => observer.disconnect());
+      this.elements.popupContainer.style.height = this.isCompact()
+        ? ''
+        : `${POPUP_DIMENSIONS.DEFAULT_HEIGHT}px`;
+      if (!this._dockObserver) {
+        this._dockObserver = new ResizeObserver(() => this.reportDockHeight());
+        this._dockObserver.observe(this.elements.popupContainer);
+        this.cleanupFns.push(() => this._dockObserver.disconnect());
+      }
       return;
     }
     const w = Math.min(
@@ -292,6 +364,8 @@ class TabNavigator {
       onDropdownAction: (action, tab, tabElement) => {
         if (action === 'toggle') {
           this.dropdownManager.toggle(tabElement, tab, this.elements.popupContainer);
+          this.reportDockHeight();
+          this.positionCompactMenu();
         } else if (action === 'close') {
           this.dropdownManager.closeAll();
           this.closeTab(tab);
@@ -319,6 +393,7 @@ class TabNavigator {
         this.tabManager.onDropdownAction(action, t);
       }),
       onClose: () => {
+        this.reportDockHeight();
         if (this._refreshDeferred) {
           this._refreshDeferred = false;
           this.refreshTabList();
@@ -408,8 +483,10 @@ class TabNavigator {
   }
 
   closeFilterMenu() {
+    const wasOpen = this.elements.filterMenu?.classList.contains('visible');
     this.elements.filterMenu?.classList.remove('visible');
     this.elements.filterBtn?.setAttribute('aria-expanded', 'false');
+    if (wasOpen) this.reportDockHeight();
   }
 
   setupEventListeners() {
@@ -465,6 +542,7 @@ class TabNavigator {
       const open = menu.classList.toggle('visible');
       this.elements.filterBtn.setAttribute('aria-expanded', String(open));
       if (open) this.dropdownManager.closeAll();
+      this.reportDockHeight();
     });
 
     // Close dropdown when clicking outside
@@ -472,6 +550,13 @@ class TabNavigator {
       if (this.elements.filterDropdown && !this.elements.filterDropdown.contains(e.target)) {
         this.closeFilterMenu();
       }
+    });
+
+    // The compact search box is just its icon until used: clicking anywhere on
+    // it (the icon included) starts a search
+    $('#headerSearch')?.addEventListener('click', (e) => {
+      if (e.target.closest('button')) return;
+      this.elements.searchInput?.focus();
     });
 
     // Search input
@@ -1209,12 +1294,7 @@ class TabNavigator {
       // code parsed the first number out of "On tab X of Y", i.e. X, and
       // produced things like "On tab 36 of 35")
       const remaining = this.tabManager.getTabs().filter(t => t.id !== tabId);
-      const activeIndex = remaining.findIndex(t => t.active);
-      if (this.settings.showIndices && activeIndex >= 0) {
-        this.elements.tabCounter.textContent = `On tab ${activeIndex + 1} of ${remaining.length}`;
-      } else {
-        this.elements.tabCounter.textContent = `${remaining.length} tabs`;
-      }
+      this.elements.tabCounter.textContent = this.tabManager.getTabCounterText(remaining);
       
       // Remove after animation completes
       setTimeout(() => {

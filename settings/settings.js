@@ -64,6 +64,7 @@ class SettingsManager {
       surfModeDesc: document.getElementById('surfModeDesc'),
       dockEnabled: document.getElementById('dockEnabled'),
       dockPosition: document.getElementById('dockPosition'),
+      dockStyle: document.getElementById('dockStyle'),
       commandList: document.getElementById('commandList'),
       changeShortcutsBtn: document.getElementById('changeShortcutsBtn'),
       modesCard: document.getElementById('modes')
@@ -92,6 +93,7 @@ class SettingsManager {
     this.elements.surfMode.checked = !!this.currentSettings.surfMode;
     this.elements.dockEnabled.checked = !!this.currentSettings.dockEnabled;
     this.elements.dockPosition.value = this.currentSettings.dockPosition === 'top' ? 'top' : 'bottom';
+    this.elements.dockStyle.value = this.currentSettings.dockStyle === 'full' ? 'full' : 'compact';
   }
 
   /** Surf mode, the docked strip and keyboard shortcuts */
@@ -124,6 +126,12 @@ class SettingsManager {
     this.elements.dockPosition.addEventListener('change', async () => {
       await saveSettings({ dockPosition: this.elements.dockPosition.value });
       this.currentSettings.dockPosition = this.elements.dockPosition.value;
+      this.showNotification('Saved');
+    });
+
+    this.elements.dockStyle.addEventListener('change', async () => {
+      await saveSettings({ dockStyle: this.elements.dockStyle.value });
+      this.currentSettings.dockStyle = this.elements.dockStyle.value;
       this.showNotification('Saved');
     });
 

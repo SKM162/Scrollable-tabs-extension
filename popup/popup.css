@@ -1726,3 +1726,423 @@ html.docked .dock-close-btn {
   border-color: var(--border-color);
   color: var(--text-primary);
 }
+
+/* ==========================================================================
+   Compact docked strip: one row, about as tall as Chrome's own tab strip.
+   Every feature stays, folded into smaller forms:
+   - tabs are icon chips (active tab also shows its title; tooltips have the rest)
+   - groups/pinned/other become inline sections with a small label pill
+   - the info bar becomes one line (hovered or current title) plus "3/40"
+   - search is an icon until used; the theme button lives in settings only
+   - the tab menu opens from a hover ▾ or right-click, menus open into room
+     the frame borrows from the page while they're open
+   - selection mode adds one slim row for its toolbar
+   Grid rows: the strip row sits at the screen edge (bottom or top dock).
+   ========================================================================== */
+
+html.compact {
+  --strip-row: 2;
+  --sel-row: 1;
+}
+
+html.compact[data-dock-pos="top"] {
+  --strip-row: 1;
+  --sel-row: 2;
+}
+
+html.compact,
+html.compact body {
+  height: 100%;
+  overflow: hidden;
+}
+
+html.compact body {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+html.compact[data-dock-pos="top"] body {
+  justify-content: flex-start;
+}
+
+html.compact .popup-container {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto auto auto auto;
+  align-items: center;
+  column-gap: 6px;
+  row-gap: 0;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  min-width: 0;
+  max-width: none;
+  padding: 3px 6px;
+  overflow: visible;
+  border-radius: 8px;
+  box-shadow: none;
+  /* Grow (selection row), don't squeeze into the frame; the frame follows */
+  flex-shrink: 0;
+}
+
+/* Their children become cells of the one-row grid */
+html.compact .header-bar,
+html.compact .info-bar {
+  display: contents;
+}
+
+/* --- Search: an icon until used --- */
+html.compact .header-search {
+  grid-column: 1;
+  grid-row: var(--strip-row);
+  width: 28px;
+  max-width: none;
+  height: 26px;
+  padding: 0 7px;
+  cursor: text;
+  overflow: hidden;
+  transition: width 0.15s ease, border-color 0.15s ease;
+}
+
+html.compact .header-search:focus-within,
+html.compact .header-search:has(.header-search-input:not(:placeholder-shown)) {
+  width: 210px;
+}
+
+/* --- Tab strip --- */
+html.compact .tab-container {
+  grid-column: 2;
+  grid-row: var(--strip-row);
+  height: 32px;
+  padding: 2px;
+  gap: 3px;
+  align-items: center;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+html.compact .tab-container::-webkit-scrollbar {
+  display: none;
+}
+
+html.compact .tab-group-section {
+  flex-direction: row;
+  align-items: center;
+  gap: 3px;
+}
+
+html.compact .pinned-section,
+html.compact .collapsible-section {
+  padding: 2px 3px;
+  margin-right: 2px;
+  border-radius: 6px;
+}
+
+html.compact .group-header {
+  flex-shrink: 0;
+  height: 22px;
+  margin: 0;
+  padding: 0 4px 0 6px;
+  gap: 4px;
+  border-radius: 11px;
+}
+
+html.compact .group-label {
+  max-width: 80px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Pinned tabs are recognisable by their orange-edged section; "Other tabs"
+   keeps only its count and collapse arrow */
+html.compact .group-header-pinned,
+html.compact .collapsible-section[data-group-id="ungrouped"] .group-label {
+  display: none;
+}
+
+html.compact .group-count {
+  padding: 1px 5px;
+}
+
+html.compact .collapse-btn {
+  width: 12px;
+  height: 12px;
+  font-size: 8px;
+}
+
+html.compact .group-tabs-container {
+  padding: 0;
+  gap: 3px;
+}
+
+html.compact .tab-divider {
+  min-height: 0;
+  height: 20px;
+  margin: 0 3px;
+  align-self: center;
+}
+
+/* --- Tabs as icon chips --- */
+html.compact .tab-item {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-width: 1px;
+  border-radius: 6px;
+  box-shadow: none;
+}
+
+/* No lift on hover: a transform would also unpin the fixed-position menu */
+html.compact .tab-item:hover {
+  transform: none;
+  box-shadow: none;
+}
+
+html.compact .tab-item .favicon {
+  width: 16px;
+  height: 16px;
+}
+
+html.compact .tab-item .title {
+  display: none;
+  font-size: 11px;
+}
+
+html.compact .tab-item.active-tab {
+  border-width: 2px;
+  box-shadow: none;
+}
+
+html.compact .tab-item.active-tab::before {
+  display: none;
+}
+
+html.compact.show-active-title .tab-item.active-tab {
+  width: auto;
+  max-width: 180px;
+  padding: 0 8px;
+  justify-content: flex-start;
+}
+
+html.compact.show-active-title .tab-item.active-tab .title {
+  display: block;
+  min-width: 0;
+}
+
+html.compact .tab-item .indicator {
+  top: -3px;
+  right: -3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 6px;
+}
+
+html.compact .tab-item .indicator svg {
+  width: 9px;
+  height: 9px;
+}
+
+html.compact .selection-checkmark {
+  top: -4px;
+  left: -4px;
+  width: 13px;
+  height: 13px;
+}
+
+html.compact .tab-item.selected-tab.active-tab {
+  box-shadow: none;
+}
+
+/* Tab menu button: a small corner tab that shows on hover */
+html.compact .tab-dropdown-btn {
+  display: none;
+  top: auto;
+  left: auto;
+  bottom: -1px;
+  right: -1px;
+  width: 13px;
+  height: 13px;
+  font-size: 7px;
+  border: none;
+  border-radius: 5px 0 5px 0;
+}
+
+html.compact .tab-item:hover .tab-dropdown-btn,
+html.compact .tab-dropdown-btn.active {
+  display: flex;
+}
+
+html.compact .popup-container.selection-mode .tab-item .tab-dropdown-btn {
+  display: none;
+}
+
+/* Menus can't fit in the 32px strip (it also scrolls), so they're pinned to
+   the viewport by positionCompactMenu() */
+html.compact .tab-dropdown-menu {
+  position: fixed;
+  transform: none;
+  margin: 0;
+  padding: 4px;
+  z-index: 5000;
+}
+
+html.compact .tab-dropdown-menu::before,
+html.compact .tab-dropdown-menu::after {
+  display: none;
+}
+
+html.compact .tab-dropdown-item {
+  padding: 4px 6px;
+}
+
+/* --- One-line tab info --- */
+html.compact .tab-info-slot {
+  grid-column: 3;
+  grid-row: var(--strip-row);
+  width: 200px;
+  max-width: 20vw;
+}
+
+html.compact .info-label,
+html.compact .current-tab-url,
+html.compact .hovered-tab-url {
+  display: none;
+}
+
+html.compact .current-tab-title,
+html.compact .hovered-tab-title {
+  font-size: 11px;
+  font-weight: 500;
+}
+
+html.compact .hovered-tab-title {
+  color: var(--accent-color);
+}
+
+/* The active chip already shows the current title: show its site instead */
+html.compact.show-active-title .current-tab-title {
+  display: none;
+}
+
+html.compact.show-active-title .current-tab-url {
+  display: block;
+  font-size: 11px;
+}
+
+/* --- Counter (scroll-to-current) instead of the navigation buttons --- */
+html.compact .tab-counter-wrapper {
+  grid-column: 4;
+  grid-row: var(--strip-row);
+  gap: 4px;
+}
+
+html.compact .nav-btn-inline,
+html.compact .tab-counter-icon {
+  display: none;
+}
+
+html.compact .tab-counter {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  box-shadow: none;
+}
+
+/* --- Action buttons --- */
+html.compact .header-actions {
+  grid-column: 5;
+  grid-row: var(--strip-row);
+  gap: 4px;
+  margin: 0;
+}
+
+html.compact .theme-toggle-btn {
+  display: none;
+}
+
+html.compact .header-actions .header-btn,
+html.compact .bug-report-btn,
+html.compact .dock-close-btn {
+  width: 24px;
+  height: 24px;
+  padding: 4px;
+}
+
+html.compact .header-divider {
+  grid-column: 6;
+  grid-row: var(--strip-row);
+  height: 16px;
+}
+
+html.compact .bug-report-btn {
+  grid-column: 7;
+  grid-row: var(--strip-row);
+  padding: 3px;
+}
+
+html.compact .dock-close-btn {
+  grid-column: 8;
+  grid-row: var(--strip-row);
+}
+
+/* Filter menu opens away from the screen edge */
+html.compact .filter-menu {
+  left: auto;
+  right: 0;
+}
+
+html.compact:not([data-dock-pos="top"]) .filter-menu {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+html.compact[data-dock-pos="top"] .filter-menu {
+  top: calc(100% + 6px);
+}
+
+/* --- Selection mode: one slim extra row --- */
+html.compact .selection-bar {
+  grid-column: 1 / -1;
+  grid-row: var(--sel-row);
+  padding: 2px 4px 4px;
+  border-top: none;
+  border-bottom: 1px solid var(--accent-color);
+  margin-bottom: 3px;
+  animation: none;
+}
+
+html.compact[data-dock-pos="top"] .selection-bar {
+  padding: 4px 4px 2px;
+  border-bottom: none;
+  border-top: 1px solid var(--accent-color);
+  margin: 3px 0 0;
+}
+
+html.compact .selection-action-btn {
+  width: 24px;
+  height: 24px;
+  padding: 3px;
+}
+
+html.compact .selection-count {
+  transform: scale(0.85);
+}
+
+/* --- No results: one line --- */
+html.compact .no-results {
+  flex-direction: row !important;
+  height: 28px;
+  padding: 0 8px !important;
+}
+
+html.compact .no-results-ghosts {
+  display: none !important;
+}

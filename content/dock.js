@@ -21,10 +21,12 @@
   const MSG_CLOSE = 'scrollable-tabs:dock-close';
   const MSG_HEIGHT = 'scrollable-tabs:dock-height';
   const MSG_TOKEN = 'scrollable-tabs:dock-token';
-  const DEFAULT_HEIGHT = 257;
+  const FULL_HEIGHT = 257;
+  // Compact: one row. The strip reports its real height once loaded
+  const COMPACT_HEIGHT = 42;
   const GAP = 8;
 
-  let settings = { dockEnabled: false, dockPosition: 'bottom' };
+  let settings = { dockEnabled: false, dockPosition: 'bottom', dockStyle: 'compact' };
   let host = null;
   let frame = null;
   let mounting = false;
@@ -43,6 +45,12 @@
   const shouldShow = () =>
     settings.dockEnabled && !dismissed &&
     document.visibilityState === 'visible' && !document.fullscreenElement;
+
+  const isCompact = () => settings.dockStyle !== 'full';
+
+  function applyStyle() {
+    frame?.classList.toggle('compact', isCompact());
+  }
 
   function applyPosition() {
     if (!host) return;
@@ -78,12 +86,19 @@
         iframe {
           display: block;
           width: 100%;
-          height: ${DEFAULT_HEIGHT}px;
+          height: ${FULL_HEIGHT}px;
           border: 0;
           border-radius: 10px;
           background: transparent;
           box-shadow: 0 6px 24px rgba(0, 0, 0, 0.28);
           color-scheme: normal;
+        }
+        /* The compact frame grows into a transparent area while a menu is
+           open, so the strip draws its own border instead of a frame shadow */
+        iframe.compact {
+          height: ${COMPACT_HEIGHT}px;
+          border-radius: 0;
+          box-shadow: none;
         }`;
       frame = document.createElement('iframe');
       frame.title = 'Scrollable Tabs';
@@ -91,6 +106,7 @@
       frame.allow = 'clipboard-write';
       frame.src = `${chrome.runtime.getURL('popup/popup.html')}?dock=1&token=${encodeURIComponent(token)}`;
       root.append(style, frame);
+      applyStyle();
       applyPosition();
       document.documentElement.appendChild(host);
     } finally {
@@ -120,7 +136,7 @@
       dismissed = true;
       unmount();
     } else if (data?.type === MSG_HEIGHT && Number.isFinite(data.height)) {
-      frame.style.height = `${Math.max(120, Math.min(600, Math.ceil(data.height)))}px`;
+      frame.style.height = `${Math.max(28, Math.min(600, Math.ceil(data.height)))}px`;
     }
   }
 
@@ -129,6 +145,10 @@
     if (changes.dockPosition) {
       settings.dockPosition = changes.dockPosition.newValue || 'bottom';
       applyPosition();
+    }
+    if (changes.dockStyle) {
+      settings.dockStyle = changes.dockStyle.newValue || 'compact';
+      applyStyle();
     }
     if (changes.dockEnabled) {
       settings.dockEnabled = !!changes.dockEnabled.newValue;
