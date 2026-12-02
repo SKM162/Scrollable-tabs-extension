@@ -76,8 +76,9 @@ Open source: https://github.com/SKM162/Scrollable-tabs-extension
 | `tabGroups` | Show each tab group's name and colour in the strip and keep grouped tabs together; take tabs out of a group when the user moves them to the front. |
 | `storage` | Save the user's settings (theme, popup width, display options), remember collapsed groups for the browsing session, keep an unsent feedback draft, and keep a small local log of recent errors that the user can choose to attach to a bug report. |
 | `favicon` | Show each tab's site icon from Chrome's own favicon cache, so the popup never fetches icons from the sites themselves. |
+| `scripting` | Only for the optional "Keep Strip Open" mode: place the tab strip (the extension's own page, in a frame) on the page the user is viewing so it stays open while they click around. No page content is read or changed. |
 
-**Host permissions:** none.
+**Host permissions:** none required. `<all_urls>` is an *optional* host permission, requested only when the user turns on "Keep Strip Open" in settings and given back when they turn it off. It is used solely to show the strip on the pages the user visits; nothing is read from or sent about those pages.
 
 **Remote code:** No, I am not using remote code. (All JavaScript is in the package; there are no remote scripts, `eval` or Wasm.)
 
@@ -86,6 +87,14 @@ Open source: https://github.com/SKM162/Scrollable-tabs-extension
 Certify all three statements (not sold to third parties; not used for unrelated purposes; not used for creditworthiness or lending).
 
 **Privacy policy URL:** https://skm162.github.io/Scrollable-tabs-extension/privacy.html
+
+## What's new (next release)
+
+```
+• Keyboard shortcut to open the strip (Alt+Shift+S, changeable in Chrome)
+• Surf Mode: the strip opens by itself whenever you switch tabs
+• Keep Strip Open: dock the strip on pages so it stays open while you browse (Alt+Shift+D)
+```
 
 ## What's new in 0.5.0
 

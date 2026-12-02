@@ -171,6 +171,68 @@
         </div>
       </div>
 
+      <div class="settings-card" id="modes">
+        <div class="card-header">
+          <div class="card-icon">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M2 12h4l3-8 6 16 3-8h4"/>
+            </svg>
+          </div>
+          <h2 class="card-title">Modes &amp; Shortcuts</h2>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Surf Mode</div>
+            <div class="setting-desc" id="surfModeDesc" title="Opens the popup whenever the active tab changes (Ctrl+Tab, clicking a tab, closing one), and keeps it open after you pick a tab from it">Open the strip every time you switch tabs</div>
+          </div>
+          <div class="setting-control">
+            <label class="toggle">
+              <input type="checkbox" id="surfMode">
+              <span class="toggle-track"></span>
+              <span class="toggle-thumb"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Keep Strip Open</div>
+            <div class="setting-desc" title="Docks the strip inside pages so it stays open while you click around and follows you to every tab. Chrome asks for access to all sites when you turn this on: it is only used to place the strip, nothing is read from pages. It can't appear on chrome:// pages, the New Tab page or the Web Store; with Surf Mode on, the popup opens there instead.">Stays open on pages as you click around (asks for site access)</div>
+          </div>
+          <div class="setting-control">
+            <label class="toggle">
+              <input type="checkbox" id="dockEnabled">
+              <span class="toggle-track"></span>
+              <span class="toggle-thumb"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Docked Strip Position</div>
+            <div class="setting-desc" title="Esc or the × button hides the strip on the current page">Top or bottom of the page; Esc hides it there</div>
+          </div>
+          <div class="setting-control">
+            <select id="dockPosition" class="drop-down">
+              <option value="bottom">Bottom</option>
+              <option value="top">Top</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Keyboard Shortcuts</div>
+            <dl class="shortcut-list command-list" id="commandList"></dl>
+          </div>
+          <div class="setting-control">
+            <button id="changeShortcutsBtn" class="btn btn-secondary btn-inline">Change</button>
+          </div>
+        </div>
+      </div>
+
       <div class="settings-card">
         <div class="card-header">
           <div class="card-icon">

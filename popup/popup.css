@@ -1681,3 +1681,48 @@ button.tab-counter {
     display: none;
   }
 }
+
+/* ---- Docked strip (shown inside pages by content/dock.js) ---- */
+
+html.docked,
+html.docked body {
+  background: transparent;
+}
+
+html.docked .popup-container {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+.dock-close-btn {
+  display: none;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+html.docked .dock-close-btn {
+  display: flex;
+}
+
+.dock-close-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.dock-close-btn:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-color);
+  color: var(--text-primary);
+}

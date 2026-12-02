@@ -545,3 +545,21 @@ select:focus {
   text-align: center;
   opacity: 0.85;
 }
+
+/* Modes & shortcuts */
+.command-list {
+  margin-top: 8px;
+}
+
+.btn-inline {
+  flex: 0 0 auto;
+  padding: 8px 16px;
+}
+
+.settings-card.highlight {
+  box-shadow: 0 0 0 2px var(--accent-color);
+}
+
+.setting-row.is-disabled {
+  opacity: 0.55;
+}

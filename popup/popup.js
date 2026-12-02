@@ -2,6 +2,7 @@
 
 import {
   DEFAULT_SETTINGS,
+  DOCK,
   SELECTORS,
   POPUP_DIMENSIONS,
   CLASSES,
@@ -33,6 +34,29 @@ installErrorLog('popup');
 /** chrome.tabGroups.TAB_GROUP_ID_NONE (-1) */
 const NO_GROUP = chrome.tabGroups?.TAB_GROUP_ID_NONE ?? -1;
 
+const params = new URLSearchParams(location.search);
+/** Running inside a page as the docked strip (content/dock.js), not the toolbar popup */
+const IS_DOCKED = params.get('dock') === '1' && window.top !== window;
+
+/**
+ * popup.html is web-accessible (the dock frames it), so any site could frame
+ * it too. In a frame, only run with a one-time token issued to our own dock.
+ * @returns {Promise<boolean>}
+ */
+async function verifyFrame() {
+  if (window.top === window) return true;
+  const token = params.get('token');
+  if (!IS_DOCKED || !token) return false;
+  const key = DOCK.TOKEN_PREFIX + token;
+  try {
+    const { [key]: valid } = await chrome.storage.session.get(key);
+    await chrome.storage.session.remove(key);
+    return valid === true;
+  } catch {
+    return false;
+  }
+}
+
 class TabNavigator {
   constructor() {
     this.settings = { ...DEFAULT_SETTINGS };
@@ -46,6 +70,12 @@ class TabNavigator {
   }
 
   async init() {
+    if (!(await verifyFrame())) {
+      document.body.replaceChildren();
+      return;
+    }
+    if (IS_DOCKED) document.documentElement.classList.add('docked');
+
     // Cache DOM elements after DOM is ready
     this.cacheElements();
     
@@ -87,6 +117,7 @@ class TabNavigator {
       clearFiltersBtnInline: $(SELECTORS.CLEAR_FILTERS_BTN_INLINE),
       selectionModeBtn: $(SELECTORS.SELECTION_MODE_BTN),
       bugReportBtn: $(SELECTORS.BUG_REPORT_BTN),
+      dockCloseBtn: $('#dockCloseBtn'),
       searchIcon: $('#searchIcon'),
       selectionCount: $('#selectionCount'),
       selectionSummary: $('#selectionSummary'),
@@ -143,6 +174,7 @@ class TabNavigator {
     setIcon(this.elements.tabCounterWrapper?.querySelector('.tab-counter-icon'), 'TAB_COUNTER');
     setIcon(this.elements.selectionModeBtn, 'SELECT');
     setIcon(this.elements.bugReportBtn, 'BUG');
+    setIcon(this.elements.dockCloseBtn, 'CLEAR_SEARCH');
     setIcon(this.elements.selectAllBtn, 'SELECT_ALL');
     setIcon(this.elements.deselectAllBtn, 'DESELECT_ALL');
     setIcon(this.elements.batchFrontBtn, 'MOVE_TO_FRONT');
@@ -179,6 +211,16 @@ class TabNavigator {
   }
 
   setupDimensions() {
+    if (IS_DOCKED) {
+      // The dock spans the page; tell it how tall the strip is
+      this.elements.popupContainer.style.height = `${POPUP_DIMENSIONS.DEFAULT_HEIGHT}px`;
+      const report = () => window.parent.postMessage(
+        { type: DOCK.MSG_HEIGHT, height: this.elements.popupContainer.offsetHeight }, '*');
+      const observer = new ResizeObserver(report);
+      observer.observe(this.elements.popupContainer);
+      this.cleanupFns.push(() => observer.disconnect());
+      return;
+    }
     const w = Math.min(
       Math.max(POPUP_DIMENSIONS.MIN_WIDTH, this.settings.popupWidth || 500),
       POPUP_DIMENSIONS.MAX_WIDTH
@@ -243,7 +285,7 @@ class TabNavigator {
         } catch (err) {
           console.error('Failed to activate tab:', err);
         }
-        window.close();
+        this.afterTabSwitch();
       },
       onTabHover: (tab) => this.updateHoveredTabInfo(tab),
       onTabHoverEnd: () => this.clearHoveredTabInfo(),
@@ -295,7 +337,8 @@ class TabNavigator {
         return withTabEditRetry(() => chrome.tabs.update(tabId, { active: true }))
           .catch(err => console.error('Failed to activate tab:', err));
       },
-      onClose: () => window.close(),
+      // Enter = "done": closes the popup; the docked strip just stays
+      onClose: () => { if (!IS_DOCKED) window.close(); },
       onSelectAll: () => this.selectAllVisible(),
       onDelete: () => {
         if (!this.selectionManager.isInSelectionMode() ||
@@ -333,10 +376,35 @@ class TabNavigator {
           this.selectionManager.exitSelectionMode();
           return true;
         }
+        // Nothing left to undo: Chrome closes the popup itself; the dock asks
+        // the page to hide it
+        if (IS_DOCKED) {
+          this.closeView();
+          return true;
+        }
         return false;
       }
     });
     this.cleanupFns.push(enableKeyboardNavigation(this.keyboardHandler));
+  }
+
+  /**
+   * After switching to a tab from the strip. The popup normally closes; in
+   * Surf mode it stays so you can keep hopping between tabs, and the docked
+   * strip in the old tab goes away by itself as that tab is hidden.
+   */
+  afterTabSwitch() {
+    if (IS_DOCKED || this.settings.surfMode) return;
+    window.close();
+  }
+
+  /** Close the popup, or hide the docked strip on this page */
+  closeView() {
+    if (IS_DOCKED) {
+      window.parent.postMessage({ type: DOCK.MSG_CLOSE }, '*');
+    } else {
+      window.close();
+    }
   }
 
   closeFilterMenu() {
@@ -381,6 +449,8 @@ class TabNavigator {
       }
       window.close();
     });
+
+    this.elements.dockCloseBtn?.addEventListener('click', () => this.closeView());
 
     // Settings button
     $(SELECTORS.SETTINGS_BTN)?.addEventListener('click', () => {

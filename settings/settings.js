@@ -2,7 +2,7 @@
 
 import { loadSettings, saveSettings } from '../utils/storage.js';
 import { installErrorLog } from '../utils/errorLog.js';
-import { DEFAULT_SETTINGS, SCROLL_SPEED } from '../modules/constants.js';
+import { DEFAULT_SETTINGS, SCROLL_SPEED, DOCK } from '../modules/constants.js';
 
 installErrorLog('settings');
 
@@ -35,6 +35,9 @@ class SettingsManager {
     this.setupThemeToggle();
     this.syncThemeToggleState();
     this.setupAutoSave();
+    this.setupModes();
+    this.renderShortcuts();
+    this.revealFromHash();
   }
 
   applyInitialTheme() {
@@ -56,7 +59,14 @@ class SettingsManager {
       resetBtn: document.getElementById('resetBtn'),
       notification: document.getElementById('notification'),
       notificationText: document.getElementById('notificationText'),
-      themeButtons: document.querySelectorAll('.theme-btn')
+      themeButtons: document.querySelectorAll('.theme-btn'),
+      surfMode: document.getElementById('surfMode'),
+      surfModeDesc: document.getElementById('surfModeDesc'),
+      dockEnabled: document.getElementById('dockEnabled'),
+      dockPosition: document.getElementById('dockPosition'),
+      commandList: document.getElementById('commandList'),
+      changeShortcutsBtn: document.getElementById('changeShortcutsBtn'),
+      modesCard: document.getElementById('modes')
     };
   }
 
@@ -79,6 +89,119 @@ class SettingsManager {
     const speed = Math.min(SCROLL_SPEED.MAX, Math.max(SCROLL_SPEED.MIN, Number(this.currentSettings.scrollSpeed) || 1));
     this.elements.scrollSpeed.value = speed;
     this.elements.scrollSpeedValue.textContent = formatSpeed(speed);
+    this.elements.surfMode.checked = !!this.currentSettings.surfMode;
+    this.elements.dockEnabled.checked = !!this.currentSettings.dockEnabled;
+    this.elements.dockPosition.value = this.currentSettings.dockPosition === 'top' ? 'top' : 'bottom';
+  }
+
+  /** Surf mode, the docked strip and keyboard shortcuts */
+  setupModes() {
+    // Opening the popup without a click needs chrome.action.openPopup (Chrome 127+)
+    if (!chrome.action?.openPopup) {
+      this.elements.surfMode.disabled = true;
+      this.elements.surfMode.closest('.setting-row')?.classList.add('is-disabled');
+      this.elements.surfModeDesc.textContent += '. Needs Chrome 127 or newer.';
+    }
+
+    this.elements.surfMode.addEventListener('change', async () => {
+      await saveSettings({ surfMode: this.elements.surfMode.checked });
+      this.currentSettings.surfMode = this.elements.surfMode.checked;
+      this.showNotification('Saved');
+    });
+
+    this.elements.dockEnabled.addEventListener('change', () => {
+      // permissions.request must run straight from the click, before any await
+      if (this.elements.dockEnabled.checked) {
+        chrome.permissions.request({ origins: DOCK.ORIGINS }).then(
+          (granted) => this.setDock(granted),
+          () => this.setDock(false)
+        );
+      } else {
+        this.setDock(false);
+      }
+    });
+
+    this.elements.dockPosition.addEventListener('change', async () => {
+      await saveSettings({ dockPosition: this.elements.dockPosition.value });
+      this.currentSettings.dockPosition = this.elements.dockPosition.value;
+      this.showNotification('Saved');
+    });
+
+    this.elements.changeShortcutsBtn.addEventListener('click', () => {
+      chrome.tabs.create({ url: 'chrome://extensions/shortcuts' });
+    });
+
+    // Stay in step when a mode is toggled elsewhere (e.g. with the shortcut)
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== 'sync') return;
+      for (const key of ['surfMode', 'dockEnabled']) {
+        if (!changes[key]) continue;
+        this.currentSettings[key] = !!changes[key].newValue;
+        this.elements[key].checked = !!changes[key].newValue;
+      }
+    });
+    // Shortcuts may have been changed on chrome://extensions/shortcuts
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') this.renderShortcuts();
+    });
+  }
+
+  /**
+   * Turn the docked strip on or off. Turning it off also gives back the
+   * all-sites access, so it's only held while the feature is in use.
+   */
+  async setDock(enabled) {
+    this.elements.dockEnabled.checked = enabled;
+    await saveSettings({ dockEnabled: enabled });
+    this.currentSettings.dockEnabled = enabled;
+    if (!enabled) {
+      await chrome.permissions.remove({ origins: DOCK.ORIGINS }).catch(() => {});
+    }
+    this.showNotification(enabled ? 'Strip will stay open on pages' : 'Saved');
+  }
+
+  async renderShortcuts() {
+    const list = this.elements.commandList;
+    let commands = [];
+    try {
+      commands = await chrome.commands.getAll();
+    } catch { /* not available */ }
+    const labels = {
+      _execute_action: 'Open the strip',
+      'toggle-dock': 'Keep strip open on / off'
+    };
+    list.replaceChildren(...commands
+      .filter(c => labels[c.name])
+      .map(c => {
+        const row = document.createElement('div');
+        const dt = document.createElement('dt');
+        const dd = document.createElement('dd');
+        if (c.shortcut) {
+          c.shortcut.split('+').forEach((key, i) => {
+            if (i) dt.append('+');
+            const kbd = document.createElement('kbd');
+            kbd.textContent = key;
+            dt.append(kbd);
+          });
+        } else {
+          dt.textContent = 'Not set';
+        }
+        dd.textContent = labels[c.name];
+        row.append(dt, dd);
+        return row;
+      }));
+  }
+
+  /** settings.html#modes (opened by the shortcut): point at the setting */
+  revealFromHash() {
+    if (location.hash !== '#modes') return;
+    const card = this.elements.modesCard;
+    card.scrollIntoView({ block: 'center' });
+    card.classList.add('highlight');
+    setTimeout(() => card.classList.remove('highlight'), 2500);
+    if (!this.currentSettings.dockEnabled) {
+      this.showNotification('Turn on "Keep Strip Open" to use that shortcut');
+    }
   }
 
   setupAutoSave() {
@@ -165,6 +288,7 @@ class SettingsManager {
     if (confirm('Reset all settings to defaults?')) {
       try {
         await saveSettings(DEFAULT_SETTINGS);
+        await chrome.permissions.remove({ origins: DOCK.ORIGINS }).catch(() => {});
         this.currentSettings = { ...DEFAULT_SETTINGS };
         this.populateForm();
         applyTheme(DEFAULT_SETTINGS.theme);

@@ -9,7 +9,11 @@
     "tabs",
     "storage",
     "tabGroups",
-    "favicon"
+    "favicon",
+    "scripting"
+  ],
+  "optional_host_permissions": [
+    "<all_urls>"
   ],
   "action": {
     "default_popup": "popup/popup.html",
@@ -19,10 +23,38 @@
       "128": "assets/icons/icon128.png"
     }
   },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "Open the tab strip"
+    },
+    "toggle-dock": {
+      "suggested_key": {
+        "default": "Alt+Shift+D"
+      },
+      "description": "Keep the strip open on pages (turn on/off)"
+    }
+  },
   "icons": {
     "16": "assets/icons/icon16.png",
     "48": "assets/icons/icon48.png",
     "128": "assets/icons/icon128.png"
   },
-  "options_page": "settings/settings.html"
+  "options_page": "settings/settings.html",
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "popup/popup.html"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ]
 }

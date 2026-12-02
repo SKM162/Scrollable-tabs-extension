@@ -20,6 +20,9 @@ Made with AI and human touch <3.
 - **Multi-select** (Ctrl/Cmd+click, Shift+click for ranges, Ctrl/Cmd+A) with batch close, mute, pin, **move to front** (right after pinned tabs) and move to a new window. Batch actions only touch tabs you can see, and closing many tabs asks for confirmation
 - **Middle-click** a tab to close it; collapsed groups stay collapsed while the popup is open
 - **Light / dark / system theme** and adjustable popup width, scroll speed and display options
+- **Keyboard shortcut** to open the strip: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> (change it at `chrome://extensions/shortcuts`)
+- **Surf mode**: the strip opens by itself every time you switch tabs, and stays open after you pick a tab from it (Chrome 127+)
+- **Keep strip open**: docks the strip at the top or bottom of the page so it stays open while you click around and follows you to every tab; toggle with <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>, hide it on one page with <kbd>Esc</kbd>. Asks for access to all sites only when you turn it on (used only to place the strip), and can't appear on `chrome://` pages, the New Tab page or the Web Store
 - **Bug report / feedback form** that opens a pre-filled GitHub issue (no data is sent until you submit it there)
 
 Keyboard shortcuts are listed on the settings page.

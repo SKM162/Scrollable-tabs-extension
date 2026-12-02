@@ -12,8 +12,30 @@ export const DEFAULT_SETTINGS = {
   // here but 1.0 on the settings page, so anyone who never opened the settings
   // page scrolled 5x faster than the "1.0x" the settings page showed.
   scrollSpeed: 1.0,
-  theme: 'auto'
+  theme: 'auto',
+  // Surf: open the strip automatically whenever the active tab changes
+  surfMode: false,
+  // Dock: keep the strip open inside pages (needs the optional all-sites access)
+  dockEnabled: false,
+  dockPosition: 'bottom'
 };
+
+/** Docked strip ("keep open") shared values; content/dock.js keeps its own copy */
+export const DOCK = {
+  ORIGINS: ['<all_urls>'],
+  SCRIPT_ID: 'scrollable-tabs-dock',
+  SCRIPT_FILE: 'content/dock.js',
+  /** chrome.storage.session key prefix for one-time dock iframe tokens */
+  TOKEN_PREFIX: 'dockToken:',
+  /** iframe -> page messages */
+  MSG_CLOSE: 'scrollable-tabs:dock-close',
+  MSG_HEIGHT: 'scrollable-tabs:dock-height',
+  /** content script -> service worker */
+  MSG_TOKEN: 'scrollable-tabs:dock-token'
+};
+
+/** Delay before Surf mode checks whether the popup is still open (ms) */
+export const SURF_REOPEN_DELAY_MS = 200;
 
 /** Scroll speed bounds (keep in sync with the settings slider) */
 export const SCROLL_SPEED = { MIN: 0.5, MAX: 3 };
