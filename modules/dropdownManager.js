@@ -2,7 +2,7 @@
 
 import { CLASSES, DROPDOWN_ACTIONS, ICONS } from './constants.js';
 import { createElement, $, $$ } from './uiUtils.js';
-import { withTabEditRetry } from './tabApi.js';
+import { withTabEditRetry, isTabStripBusyError } from './tabApi.js';
 
 /**
  * Create dropdown menu element for a tab
@@ -245,7 +245,8 @@ export class DropdownManager {
  *
  * @param {string} action - Action name
  * @param {chrome.tabs.Tab} tab - Target tab
- * @returns {Promise<boolean>} true if the action succeeded
+ * @returns {Promise<{ok: boolean, busy: boolean}>} busy: Chrome refused because
+ *   its tab strip is stuck (see TAB_STRIP_BUSY_MESSAGE)
  */
 export async function handleDropdownAction(action, tab) {
   try {
@@ -280,9 +281,9 @@ export async function handleDropdownAction(action, tab) {
         await edit(() => chrome.tabs.remove(fresh.id));
         break;
     }
-    return true;
+    return { ok: true, busy: false };
   } catch (err) {
     console.error(`Tab action "${action}" failed for tab ${tab?.id}:`, err);
-    return false;
+    return { ok: false, busy: isTabStripBusyError(err) };
   }
 }

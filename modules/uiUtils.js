@@ -89,14 +89,16 @@ export function createElement(tag, options = {}) {
  * buttons, and referenced slideIn/slideOut animations that were never defined.
  * @param {string} text - Message text
  * @param {'success'|'error'|'info'} [type='info'] - Message type
+ * @param {{duration?: number, wrap?: boolean}} [options] - wrap: allow a long
+ *   message to use several lines instead of being cut off with an ellipsis
  */
 let messageTimer = null;
-export function showMessage(text, type = 'info') {
+export function showMessage(text, type = 'info', { duration = MESSAGE_DURATION, wrap = false } = {}) {
   document.querySelector(`.${CLASSES.MESSAGE}`)?.remove();
   clearTimeout(messageTimer);
 
   const message = createElement('div', {
-    className: `${CLASSES.MESSAGE} ${type}`,
+    className: `${CLASSES.MESSAGE} ${type}${wrap ? ' wrap' : ''}`,
     textContent: text,
     attributes: { role: type === CLASSES.ERROR ? 'alert' : 'status' }
   });
@@ -105,7 +107,7 @@ export function showMessage(text, type = 'info') {
   messageTimer = setTimeout(() => {
     message.classList.add('leaving');
     setTimeout(() => message.remove(), 200);
-  }, MESSAGE_DURATION);
+  }, duration);
 }
 
 /**

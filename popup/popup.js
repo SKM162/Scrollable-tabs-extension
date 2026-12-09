@@ -20,6 +20,9 @@ import {
   DROPDOWN_ACTIONS,
   withTabEditRetry,
   removeTabs,
+  isTabStripBusyError,
+  isTabStripEditable,
+  TAB_STRIP_BUSY_MESSAGE,
   showMessage,
   setIcon,
   $,
@@ -62,6 +65,28 @@ class TabNavigator {
     const initialTabs = await tabsPromise;
     if (initialTabs) this.tabManager.tabs = initialTabs;
     await this.refreshTabList(false, false, { skipFetch: !!initialTabs });
+
+    // Warn up front if Chrome's tab strip is stuck mid-drag: every switch/close
+    // would otherwise just fail (a closed tab blinked out and came back).
+    if (!(await isTabStripEditable(this.tabManager.getActiveTab()?.id))) {
+      this.showTabStripBusy();
+    }
+  }
+
+  /**
+   * Chrome refuses tab edits (see TAB_STRIP_BUSY_MESSAGE). Remember it so
+   * closing doesn't hide a tab that is about to come back, and tell the user
+   * the one thing that fixes it.
+   */
+  showTabStripBusy() {
+    this._tabStripBusy = true;
+    showMessage(TAB_STRIP_BUSY_MESSAGE, 'error', { duration: 8000, wrap: true });
+  }
+
+  /** Show the right message for a failed tab edit */
+  reportTabEditError(err, fallbackText) {
+    if (isTabStripBusyError(err)) this.showTabStripBusy();
+    else if (fallbackText) showMessage(fallbackText, 'error');
   }
   
   cacheElements() {
@@ -242,6 +267,8 @@ class TabNavigator {
           await withTabEditRetry(() => chrome.tabs.update(tabId, { active: true }));
         } catch (err) {
           console.error('Failed to activate tab:', err);
+          // Keep the popup open so the user sees why nothing happened
+          if (isTabStripBusyError(err)) return this.showTabStripBusy();
         }
         window.close();
       },
@@ -255,8 +282,9 @@ class TabNavigator {
           this.closeTab(tab);
         } else {
           this.dropdownManager.closeAll();
-          handleDropdownAction(action, tab).then(ok => {
-            if (!ok) showMessage('That action could not be completed', 'error');
+          handleDropdownAction(action, tab).then(({ ok, busy }) => {
+            if (busy) this.showTabStripBusy();
+            else if (!ok) showMessage('That action could not be completed', 'error');
             else if (action === DROPDOWN_ACTIONS.COPY_URL) showMessage('URL copied', 'success');
           });
         }
@@ -293,7 +321,10 @@ class TabNavigator {
       onTabChange: (tabId) => {
         this._revealActiveOnSync = true;
         return withTabEditRetry(() => chrome.tabs.update(tabId, { active: true }))
-          .catch(err => console.error('Failed to activate tab:', err));
+          .catch(err => {
+            console.error('Failed to activate tab:', err);
+            this.reportTabEditError(err);
+          });
       },
       onClose: () => window.close(),
       onSelectAll: () => this.selectAllVisible(),
@@ -631,6 +662,8 @@ class TabNavigator {
    * chrome.tabs.remove() is now awaited. Previously it was fire-and-forget,
    * so when removal failed (stale id after a discard, tab being dragged, ...)
    * the tab vanished from the popup but stayed open in the browser.
+   * When Chrome's tab strip is known to be stuck, the element is only removed
+   * once Chrome has actually closed the tab.
    * @param {chrome.tabs.Tab} tab
    */
   async closeTab(tab) {
@@ -642,34 +675,52 @@ class TabNavigator {
     // prerender) always gets a NEW id, so none of these can be its replacement.
     const knownIds = new Set(this.tabManager.getTabs().map(t => t.id));
     this._closingTabIds.add(tab.id);
-    this.selectionManager.deselectTab(tab.id);
-    this._removeTabElement(tab.id);
+    // Hide the tab right away for a smooth UX, unless Chrome is known to be
+    // refusing tab edits: then it would only blink out and come back.
+    const optimistic = !this._tabStripBusy;
+    if (optimistic) {
+      this.selectionManager.deselectTab(tab.id);
+      this._removeTabElement(tab.id);
+    }
 
     let closed = false;
+    let busy = false;
     try {
       await withTabEditRetry(() => chrome.tabs.remove(tab.id));
       closed = true;
     } catch (err) {
-      // The id may be stale because Chrome replaced the tab (discard/prerender).
-      // Look for the same tab (same window, position and URL) under its new id.
-      try {
-        const current = await chrome.tabs.query({ windowId: tab.windowId });
-        const replacement = current.find(t =>
-          !knownIds.has(t.id) && t.index === tab.index && t.url === tab.url);
-        if (replacement) {
-          this._closingTabIds.add(replacement.id);
-          await withTabEditRetry(() => chrome.tabs.remove(replacement.id));
-          closed = true;
-          setTimeout(() => this._closingTabIds.delete(replacement.id), 1000);
-        } else {
-          console.error('Failed to close tab:', err);
+      if (isTabStripBusyError(err)) {
+        // Not a stale id: Chrome's tab strip is stuck. Looking for a
+        // replacement tab below would fail the same way.
+        busy = true;
+        console.error('Failed to close tab:', err);
+      } else {
+        // The id may be stale because Chrome replaced the tab (discard/prerender).
+        // Look for the same tab (same window, position and URL) under its new id.
+        try {
+          const current = await chrome.tabs.query({ windowId: tab.windowId });
+          const replacement = current.find(t =>
+            !knownIds.has(t.id) && t.index === tab.index && t.url === tab.url);
+          if (replacement) {
+            this._closingTabIds.add(replacement.id);
+            await withTabEditRetry(() => chrome.tabs.remove(replacement.id));
+            closed = true;
+            setTimeout(() => this._closingTabIds.delete(replacement.id), 1000);
+          } else {
+            console.error('Failed to close tab:', err);
+          }
+        } catch (retryErr) {
+          console.error('Failed to close tab:', retryErr);
         }
-      } catch (retryErr) {
-        console.error('Failed to close tab:', retryErr);
       }
     }
 
     if (closed) {
+      this._tabStripBusy = false;
+      if (!optimistic) {
+        this.selectionManager.deselectTab(tab.id);
+        this._removeTabElement(tab.id);
+      }
       this.tabManager.forgetTab(tab.id);
       this.updateTabCounter();
       this.updateFilterResults();
@@ -678,7 +729,9 @@ class TabNavigator {
     } else {
       // Bring the view back in sync with reality: the tab is still open
       this._closingTabIds.delete(tab.id);
-      await this.refreshTabList(false, true);
+      if (busy) this.showTabStripBusy();
+      else showMessage('That tab could not be closed', 'error');
+      if (optimistic) await this.refreshTabList(false, true);
     }
   }
 
@@ -992,7 +1045,7 @@ class TabNavigator {
       this.tabManager.findTabElement(id)?.classList.add('closing');
     });
 
-    const { closed, failed } = await removeTabs(ids);
+    const { closed, failed, busy } = await removeTabs(ids);
 
     closed.forEach(id => {
       this.tabManager.forgetTab(id);
@@ -1004,7 +1057,8 @@ class TabNavigator {
     let msg = `${closed.length} tab${closed.length === 1 ? '' : 's'} closed`;
     if (pinnedSkipped) msg += ` (${pinnedSkipped} pinned skipped)`;
     if (failed.length) msg += ` · ${failed.length} could not be closed`;
-    showMessage(msg, failed.length ? 'error' : 'success');
+    if (busy) this.showTabStripBusy();
+    else showMessage(msg, failed.length ? 'error' : 'success');
 
     // Reconcile with the real tab list (also brings back any tab that failed)
     await this.refreshTabList(false, true);
@@ -1022,6 +1076,7 @@ class TabNavigator {
     const results = await Promise.allSettled(tabs.map(t => withTabEditRetry(() => fn(t))));
     const failed = results.filter(r => r.status === 'rejected');
     failed.forEach(r => console.error('Batch action failed:', r.reason));
+    this._lastBatchBusy = failed.some(r => isTabStripBusyError(r.reason));
     return failed.length;
   }
 
@@ -1030,6 +1085,7 @@ class TabNavigator {
     if (tabs.length === 0) return showMessage('No tabs selected', 'error');
     const allMuted = tabs.every(t => t.mutedInfo?.muted);
     const failed = await this._runBatch(tabs, t => chrome.tabs.update(t.id, { muted: !allMuted }));
+    if (this._lastBatchBusy) return this.showTabStripBusy();
     showMessage(`${tabs.length - failed} tab${tabs.length === 1 ? '' : 's'} ${allMuted ? 'unmuted' : 'muted'}` +
       (failed ? ` · ${failed} failed` : ''), failed ? 'error' : 'success');
   }
@@ -1045,8 +1101,10 @@ class TabNavigator {
       try {
         await withTabEditRetry(() => chrome.tabs.update(t.id, { pinned: !allPinned }));
       } catch (err) {
-        failed++;
         console.error('Pin failed:', err);
+        // Every remaining tab would be refused the same way
+        if (isTabStripBusyError(err)) return this.showTabStripBusy();
+        failed++;
       }
     }
     showMessage(`${tabs.length - failed} tab${tabs.length === 1 ? '' : 's'} ${allPinned ? 'unpinned' : 'pinned'}` +
@@ -1084,7 +1142,7 @@ class TabNavigator {
       showMessage(msg, 'success');
     } catch (err) {
       console.error('Move to front failed:', err);
-      showMessage('Could not move tabs to the front', 'error');
+      this.reportTabEditError(err, 'Could not move tabs to the front');
     }
     // Show the result: the moved tabs now start the strip (after pinned tabs)
     this._scrollToStartAfterRender = true;
@@ -1106,7 +1164,7 @@ class TabNavigator {
       showMessage(`${movable.length} tab${movable.length === 1 ? '' : 's'} moved to new window`, 'success');
     } catch (err) {
       console.error('Move to new window failed:', err);
-      showMessage('Could not move tabs to a new window', 'error');
+      this.reportTabEditError(err, 'Could not move tabs to a new window');
       this.refreshTabList(false, true);
     }
   }

@@ -1644,6 +1644,13 @@ button.tab-counter {
   animation: toastIn 0.18s ease;
 }
 
+.message.wrap {
+  white-space: normal;
+  text-align: center;
+  line-height: 1.4;
+  width: max-content;
+}
+
 .message.success { background: #2e7d32; }
 .message.error { background: #c62828; }
 
