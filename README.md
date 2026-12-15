@@ -1,5 +1,6 @@
 # Scrollable-tabs-extension 
 ![Badge](https://hitscounter.dev/api/hit?url=https%3A%2F%2Fgithub.com%2FSKM162%2FScrollable-tabs-extension&label=Visits&icon=lightning-charge-fill&color=%236610f2&message=&style=for-the-badge&tz=Indian%2FMaldives)
+[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-%E2%9D%A4-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/SKM162)
 
 Chrome extension that mimics scrollable tab strip experimental feature of chrome (chrome://flags/#scrollable-tabstrip).
 
@@ -86,6 +87,10 @@ Click the extension icon in the Chrome toolbar to open the tab navigator popup. 
 - AI tab organization
 
 ## Contributions are welcomed!
+
+## Support
+
+If Scrollable Tabs saves you time, you can [sponsor it on GitHub](https://github.com/sponsors/SKM162). There is also a Sponsor link at the bottom of the settings page.
 
 # Attributions
 Default thumbnail for tabs - [By Sarang - Own work, Public Domain](https://commons.wikimedia.org/w/index.php?curid=18827703)
