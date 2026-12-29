@@ -341,8 +341,11 @@ export function restoreScrollAnchor(container, anchor) {
       const r = anchorEl.getBoundingClientRect();
       const contentLeft = r.left - containerRect.left + container.scrollLeft;
       const contentTop = r.top - containerRect.top + container.scrollTop;
-      const newScrollLeft = Math.max(0, Math.min(contentLeft - anchor.offsetX, maxL));
-      const newScrollTop = Math.max(0, Math.min(contentTop - anchor.offsetY, maxT));
+      // offset = scroll - content (see saveScrollAnchor), so it is ADDED back.
+      // Subtracting it mirrored the strip around the tab's edge, making it jump
+      // back and forth on every re-render.
+      const newScrollLeft = Math.max(0, Math.min(contentLeft + anchor.offsetX, maxL));
+      const newScrollTop = Math.max(0, Math.min(contentTop + anchor.offsetY, maxT));
       
       container.scrollTo({
         left: newScrollLeft,
@@ -353,46 +356,7 @@ export function restoreScrollAnchor(container, anchor) {
     }
   }
 
-  // Anchor tab not found - try to find closest tab to original position
-  const allTabs = Array.from(container.querySelectorAll('[data-tab-id]'));
-  if (allTabs.length > 0 && anchor.scrollLeft !== undefined) {
-    const containerRect = container.getBoundingClientRect();
-    const originalViewportLeft = anchor.scrollLeft;
-    const originalViewportTop = anchor.scrollTop;
-    
-    let bestTab = null;
-    let bestDistance = Infinity;
-
-    for (const tab of allTabs) {
-      const r = tab.getBoundingClientRect();
-      const contentLeft = r.left - containerRect.left + container.scrollLeft;
-      const contentTop = r.top - containerRect.top + container.scrollTop;
-      
-      // Distance from where the viewport was
-      const distance = Math.abs(contentLeft - originalViewportLeft) + 
-                      Math.abs(contentTop - originalViewportTop);
-      
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        bestTab = { el: tab, contentLeft, contentTop };
-      }
-    }
-
-    if (bestTab) {
-      // Restore relative to the best matching tab
-      const newScrollLeft = Math.max(0, Math.min(bestTab.contentLeft - anchor.offsetX, maxL));
-      const newScrollTop = Math.max(0, Math.min(bestTab.contentTop - anchor.offsetY, maxT));
-      
-      container.scrollTo({
-        left: newScrollLeft,
-        top: newScrollTop,
-        behavior: 'auto'
-      });
-      return;
-    }
-  }
-
-  // Fallback to absolute scroll position
+  // Anchor tab is gone (closed / filtered out): keep the strip where it was
   if (anchor.scrollLeft !== undefined || anchor.scrollTop !== undefined) {
     container.scrollTo({
       left: Math.max(0, Math.min(anchor.scrollLeft || 0, maxL)),
