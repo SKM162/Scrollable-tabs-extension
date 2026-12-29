@@ -573,6 +573,25 @@ body {
   transform: translateY(-2px);
 }
 
+/* Keep the strip just below a lifted tab part of it. Otherwise, with the pointer
+   on the bottom edge, the tab lifts away from the pointer, loses :hover, drops
+   back under it and lifts again, over and over. */
+.tab-item:hover::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 5px;
+}
+
+/* A re-render replaces the tab under the pointer: show it already lifted instead
+   of replaying the hover transition on every title/favicon update */
+.tab-container.just-rendered,
+.tab-container.just-rendered * {
+  transition: none;
+}
+
 /* While scrolling: no pointer events on content (hover never fires), no transitions or hover layout */
 .tab-container.is-scrolling>* {
   pointer-events: none;

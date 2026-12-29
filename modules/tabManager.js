@@ -247,7 +247,7 @@ export class TabManager {
 
     if (tabsToRender.length === 0 && this.hasActiveFilters()) {
       this._renderNoResults();
-      this.container.replaceChildren(target);
+      this._swapIn(target);
       return;
     }
 
@@ -268,8 +268,22 @@ export class TabManager {
     // Render unpinned tabs in order
     await this._renderUnpinnedTabs(unpinnedTabs, sortedGroups);
 
-    this.container.replaceChildren(target);
+    this._swapIn(target);
     this._renderedIds = new Set(tabsToRender.map(t => t.id));
+  }
+
+  /**
+   * Replace the strip's content, without hover transitions replaying on the new
+   * elements while the browser works out which one is under the pointer
+   * @param {DocumentFragment} content
+   */
+  _swapIn(content) {
+    this.container.classList.add('just-rendered');
+    this.container.replaceChildren(content);
+    clearTimeout(this._justRenderedTimer);
+    this._justRenderedTimer = setTimeout(() => {
+      this.container.classList.remove('just-rendered');
+    }, 100);
   }
 
   _renderNoResults() {
