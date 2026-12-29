@@ -720,10 +720,8 @@ class TabNavigator {
       if (this.tabManager.isFirstRender) {
         this.tabManager.markFirstRenderComplete();
         if (this.settings.autoCenter) {
-          // Use requestAnimationFrame for smoother initial centering
-          requestAnimationFrame(() => {
-            this.centerOnActiveTabWithRetry(10, 50);
-          });
+          // Same task as the DOM swap, so the strip never paints at 0 first
+          this.centerOnActiveTabWithRetry(10, 50);
         }
       } else if (forceCenter) {
         // Force center on active tab (e.g., after explicit user actions)
@@ -766,10 +764,9 @@ class TabNavigator {
         const element = this.tabManager.revealTab(activeTab.id);
         
         if (element) {
-          // Use requestAnimationFrame for smoother scrolling
-          requestAnimationFrame(() => {
-            this.scrollManager.centerTab(element);
-          });
+          // Not deferred: a re-render in between would detach the element, and
+          // centering on a detached element scrolls the strip to the start
+          this.scrollManager.centerTab(element);
           return;
         }
       }
@@ -792,9 +789,7 @@ class TabNavigator {
     const tabElement = this.tabManager.revealTab(activeTab.id);
     if (!tabElement) return;
 
-    setTimeout(() => {
-      this.scrollManager.centerTab(tabElement);
-    }, 50);
+    this.scrollManager.centerTab(tabElement);
   }
 
   updateCurrentTabInfo() {

@@ -248,156 +248,97 @@ export class ScrollManager {
 }
 
 /**
- * Save scroll position anchor
- * @param {HTMLElement} container - Scrollable container
- * @returns {{tabId: string|null, offsetX: number, offsetY: number, scrollLeft: number, scrollTop: number}} Anchor data
+ * Layout position of a tab inside the strip's scrollable content. Uses offsets
+ * rather than getBoundingClientRect(), which would include the fade-in scale and
+ * hover transforms and nudge the strip by a pixel or two.
+ * @returns {{left: number, width: number}} width is 0 inside a collapsed section
  */
-export function saveScrollAnchor(container) {
-  const savedScrollLeft = container.scrollLeft;
-  const savedScrollTop = container.scrollTop;
-  const containerRect = container.getBoundingClientRect();
-  
-  let anchorTabId = null;
-  let offsetInAnchorX = 0;
-  let offsetInAnchorY = 0;
-
-  // Find the first visible tab as the anchor
-  const allTabs = Array.from(container.querySelectorAll('[data-tab-id]'));
-  
-  for (const el of allTabs) {
-    const r = el.getBoundingClientRect();
-    const contentLeft = r.left - containerRect.left + savedScrollLeft;
-    const contentTop = r.top - containerRect.top + savedScrollTop;
-    
-    // Check if tab is visible in the viewport
-    if (contentLeft + r.width > savedScrollLeft && 
-        contentTop + r.height > savedScrollTop &&
-        contentLeft < savedScrollLeft + container.clientWidth && 
-        contentTop < savedScrollTop + container.clientHeight) {
-      anchorTabId = el.dataset.tabId;
-      offsetInAnchorX = savedScrollLeft - contentLeft;
-      offsetInAnchorY = savedScrollTop - contentTop;
-      break;
-    }
+function contentPosition(el, container) {
+  let left = 0;
+  for (let node = el; node && node !== container; node = node.offsetParent) {
+    left += node.offsetLeft;
+    if (node !== el) left += node.clientLeft; // offsetLeft excludes the parent's border
   }
-
-  // If no visible tab found, use the tab closest to the viewport
-  if (!anchorTabId && allTabs.length > 0) {
-    let bestTab = null;
-    let bestDistance = Infinity;
-    
-    for (const el of allTabs) {
-      const r = el.getBoundingClientRect();
-      const contentLeft = r.left - containerRect.left + savedScrollLeft;
-      const contentTop = r.top - containerRect.top + savedScrollTop;
-      
-      // Calculate distance from viewport
-      const distX = contentLeft < savedScrollLeft 
-        ? savedScrollLeft - (contentLeft + r.width)
-        : contentLeft - (savedScrollLeft + container.clientWidth);
-      const distY = contentTop < savedScrollTop
-        ? savedScrollTop - (contentTop + r.height)
-        : contentTop - (savedScrollTop + container.clientHeight);
-      
-      const distance = Math.max(0, distX) + Math.max(0, distY);
-      
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        bestTab = el;
-      }
-    }
-    
-    if (bestTab) {
-      anchorTabId = bestTab.dataset.tabId;
-      const r = bestTab.getBoundingClientRect();
-      const contentLeft = r.left - containerRect.left + savedScrollLeft;
-      const contentTop = r.top - containerRect.top + savedScrollTop;
-      offsetInAnchorX = savedScrollLeft - contentLeft;
-      offsetInAnchorY = savedScrollTop - contentTop;
-    }
-  }
-
-  return { tabId: anchorTabId, offsetX: offsetInAnchorX, offsetY: offsetInAnchorY, scrollLeft: savedScrollLeft, scrollTop: savedScrollTop };
+  return { left, width: el.offsetWidth };
 }
 
 /**
- * Restore scroll position from anchor
+ * Tabs that kept their place relative to each other: the longest run of ids in
+ * the same order before and after. Whatever is left out was moved.
+ * @param {string[]} ids - ids in their new order
+ * @param {Map<string, number>} oldIndex - id -> index before
+ * @returns {Set<string>}
+ */
+function findUnmoved(ids, oldIndex) {
+  const known = ids.filter(id => oldIndex.has(id));
+  const tails = []; // tails[n]: position in `known` ending the best run of length n + 1
+  const previous = new Array(known.length).fill(-1);
+  known.forEach((id, i) => {
+    const value = oldIndex.get(id);
+    let lo = 0;
+    let hi = tails.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (oldIndex.get(known[tails[mid]]) < value) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo > 0) previous[i] = tails[lo - 1];
+    tails[lo] = i;
+  });
+  const unmoved = new Set();
+  for (let i = tails.at(-1) ?? -1; i >= 0; i = previous[i]) unmoved.add(known[i]);
+  return unmoved;
+}
+
+/**
+ * Remember where every tab sits, so the view can be kept still across a re-render
  * @param {HTMLElement} container - Scrollable container
- * @param {{tabId: string|null, offsetX: number, offsetY: number, scrollLeft: number, scrollTop: number}} anchor - Anchor data
+ * @returns {{tabs: {id: string, left: number, width: number}[], scrollLeft: number, scrollTop: number, viewWidth: number}}
+ */
+export function saveScrollAnchor(container) {
+  return {
+    tabs: Array.from(container.querySelectorAll('[data-tab-id]'), el => ({
+      id: el.dataset.tabId,
+      ...contentPosition(el, container)
+    })),
+    scrollLeft: container.scrollLeft,
+    scrollTop: container.scrollTop,
+    viewWidth: container.clientWidth
+  };
+}
+
+/**
+ * Keep the view still after a re-render: put the anchor tab back at the same
+ * distance from the left edge. The anchor is the leftmost visible tab that is
+ * still there and wasn't itself moved. Following a moved tab (pinned, dragged to
+ * the end, ...) would drag the whole view along with it.
+ * @param {HTMLElement} container - Scrollable container
+ * @param {ReturnType<typeof saveScrollAnchor>|null} anchor - Saved positions
  */
 export function restoreScrollAnchor(container, anchor) {
-  if (!anchor || (!anchor.tabId && anchor.scrollLeft === undefined)) {
-    return;
+  if (!anchor) return;
+  const { tabs, scrollLeft, scrollTop, viewWidth } = anchor;
+
+  const elements = new Map(
+    Array.from(container.querySelectorAll('[data-tab-id]'), el => [el.dataset.tabId, el])
+  );
+  const unmoved = findUnmoved([...elements.keys()], new Map(tabs.map((t, i) => [t.id, i])));
+
+  // Visible tabs first, then the nearest ones after the view, then before it
+  const shown = tabs.filter(t => t.width > 0);
+  const before = shown.filter(t => t.left + t.width <= scrollLeft).reverse();
+  const visible = shown.filter(t => t.left + t.width > scrollLeft && t.left < scrollLeft + viewWidth);
+  const after = shown.filter(t => t.left >= scrollLeft + viewWidth);
+
+  let left = scrollLeft;
+  for (const tab of [...visible, ...after, ...before]) {
+    if (!unmoved.has(tab.id)) continue;
+    const now = contentPosition(elements.get(tab.id), container);
+    if (now.width === 0) continue; // now inside a collapsed section
+    left = scrollLeft + (now.left - tab.left);
+    break;
   }
 
-  const maxL = Math.max(0, container.scrollWidth - container.clientWidth);
-  const maxT = Math.max(0, container.scrollHeight - container.clientHeight);
-
-  // First try to restore using the anchor tab
-  if (anchor.tabId) {
-    const anchorEl = container.querySelector(`[data-tab-id="${anchor.tabId}"]`);
-    if (anchorEl) {
-      const containerRect = container.getBoundingClientRect();
-      const r = anchorEl.getBoundingClientRect();
-      const contentLeft = r.left - containerRect.left + container.scrollLeft;
-      const contentTop = r.top - containerRect.top + container.scrollTop;
-      const newScrollLeft = Math.max(0, Math.min(contentLeft - anchor.offsetX, maxL));
-      const newScrollTop = Math.max(0, Math.min(contentTop - anchor.offsetY, maxT));
-      
-      container.scrollTo({
-        left: newScrollLeft,
-        top: newScrollTop,
-        behavior: 'auto'
-      });
-      return;
-    }
-  }
-
-  // Anchor tab not found - try to find closest tab to original position
-  const allTabs = Array.from(container.querySelectorAll('[data-tab-id]'));
-  if (allTabs.length > 0 && anchor.scrollLeft !== undefined) {
-    const containerRect = container.getBoundingClientRect();
-    const originalViewportLeft = anchor.scrollLeft;
-    const originalViewportTop = anchor.scrollTop;
-    
-    let bestTab = null;
-    let bestDistance = Infinity;
-
-    for (const tab of allTabs) {
-      const r = tab.getBoundingClientRect();
-      const contentLeft = r.left - containerRect.left + container.scrollLeft;
-      const contentTop = r.top - containerRect.top + container.scrollTop;
-      
-      // Distance from where the viewport was
-      const distance = Math.abs(contentLeft - originalViewportLeft) + 
-                      Math.abs(contentTop - originalViewportTop);
-      
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        bestTab = { el: tab, contentLeft, contentTop };
-      }
-    }
-
-    if (bestTab) {
-      // Restore relative to the best matching tab
-      const newScrollLeft = Math.max(0, Math.min(bestTab.contentLeft - anchor.offsetX, maxL));
-      const newScrollTop = Math.max(0, Math.min(bestTab.contentTop - anchor.offsetY, maxT));
-      
-      container.scrollTo({
-        left: newScrollLeft,
-        top: newScrollTop,
-        behavior: 'auto'
-      });
-      return;
-    }
-  }
-
-  // Fallback to absolute scroll position
-  if (anchor.scrollLeft !== undefined || anchor.scrollTop !== undefined) {
-    container.scrollTo({
-      left: Math.max(0, Math.min(anchor.scrollLeft || 0, maxL)),
-      top: Math.max(0, Math.min(anchor.scrollTop || 0, maxT)),
-      behavior: 'auto'
-    });
-  }
+  // The browser clamps this to the start / end of the strip
+  container.scrollTo({ left, top: scrollTop, behavior: 'auto' });
 }
